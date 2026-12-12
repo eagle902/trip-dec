@@ -177,6 +177,13 @@ function itemState(day, item, idx, now) {
   return firstFuture === idx ? "next" : "";
 }
 
+function altHTML(alt) {
+  return `<details class="meal alt"><summary>🔀 ${esc(alt.title)}</summary>
+    <ul class="timeline">${alt.steps.map(([t, title, note, q]) => `<li class="tl-item"><div class="tl-time">${t}</div><div>
+      <div class="tl-title">${esc(title)}</div>${note ? `<div class="tl-note">${esc(note)}</div>` : ""}
+      ${q ? `<div class="tl-actions"><a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(q)}">📍 Map</a></div>` : ""}</div></li>`).join("")}</ul></details>`;
+}
+
 function guideHTML(g) {
   return `<details class="meal"><summary>🧭 ${esc(g.title)}</summary>
     <ol class="guide">${g.steps.map(([t, n]) => `<li><b>${esc(t)}</b><div class="muted small">${esc(n)}</div></li>`).join("")}</ol>
@@ -238,7 +245,7 @@ async function renderToday(fromRoute = false) {
     html += `<div class="card hero"><div class="muted">Day ${idx + 1} of ${DAYS.length} · ${dayLabel(day.date, { weekday: "long", day: "numeric", month: "long" })}</div>
       <div class="big">${esc(day.title)}</div><div id="today-wx" class="muted"></div></div>`;
     html += sunCard(day.date);
-    html += `<div class="card">${timelineHTML(day, now)}</div>`;
+    html += `<div class="card">${timelineHTML(day, now)}${day.alt ? altHTML(day.alt) : ""}</div>`;
   } else {
     html += `<div class="card hero"><div class="big">Bon retour ! 👋</div><div class="muted">Hope Paris was wonderful.</div></div>`;
   }
@@ -277,6 +284,7 @@ function renderPlan() {
       <div class="spread"><div><div class="tag">Day ${i + 1} · ${dayLabel(d.date)}</div><h3>${esc(d.title)}</h3></div>
       <span class="pill">🌇 ${fmtTime(sunTimes(d.date).set)}</span></div>
       ${timelineHTML(d, now)}
+      ${d.alt ? altHTML(d.alt) : ""}
     </div>`).join("");
   const today = $(`#day-${now.date}`);
   if (today) today.scrollIntoView({ block: "start" });
@@ -625,11 +633,29 @@ async function renderMore() {
       <div class="muted small">Pharmacies: green cross sign. Lost passport → police report (commissariat), then the embassy.</div>
     </div>
 
-    <h2>🚇 Getting around</h2>
+    <h2>🚇 Metro tickets</h2>
     <div class="card small">
-      <p><b>Navigo Easy</b> – €2 card per person at any metro machine, no ID. Load a number of tickets (metro ~€2.55, bus ~€2.05; reduced fare ages 4–9). Adult and child tickets can't share a card.</p>
-      <p><b>5 people + luggage</b> → book <b>Uber Van</b> or <b>G7 Van</b>; normal taxis take 4.</p>
-      <p><b>Home stations:</b> École Militaire / La Tour-Maubourg (line 8).</p>
+      <p><b>What to buy:</b> one <b>Navigo Easy</b> card per person (€2, no ID, no photo) – 5 cards. Adult and child tickets can't go on the same card. Paper tickets are being phased out, so you need a card (or iPhone).</p>
+      <table class="fare"><tr><th></th><th>Full</th><th>Child 4–9</th></tr>
+        <tr><td>Metro / RER / funicular</td><td>€2.55</td><td>€1.30</td></tr>
+        <tr><td>Bus / tram</td><td>€2.05</td><td>€1.05</td></tr></table>
+      <p>From 10 years old = full fare → <b>you two + the 12-year-old: full</b>; <b>9- and 5-year-old: child</b>. One metro ticket = one trip up to 2 h (metro changes included; metro → bus needs a second ticket). The <b>Montmartre funicular</b> takes a metro ticket.</p>
+      <p><b>When & where:</b> you can't pre-load physical cards online from abroad – buy them on <b>Wed 16 at the École Militaire station machine</b> (card payment, English menu) or the ticket desk, so you're ready for Thursday. Top up at any machine later.</p>
+      <p><b>How many:</b> start with <b>6 metro tickets per card</b> (Thu Louvre + Fri Montmartre/Opéra round trips) – top up if needed. Tap the card on the purple reader at the gate.</p>
+      <p><b>📱 Your Pixel (GrapheneOS):</b> phone tickets aren't supported on Pixel phones → use the cards.<br>
+      <b>📱 Wife's iPhone:</b> Wallet app → <b>＋</b> → Transit card → <b>Navigo</b> → buy tickets with Apple Pay. One iPhone = one traveller, so it's only for her own trips.</p>
+      <p><b>5 people + luggage</b> → <b>Uber Van</b> or <b>G7 Van</b>; normal taxis take 4. <b>Home stations:</b> École Militaire / La Tour-Maubourg (line 8).</p>
+    </div>
+
+    <h2>📱 Useful apps</h2>
+    <div class="card">
+      ${APPS.map((x, i) => `<div class="spread" style="padding:8px 0;border-bottom:1px dashed var(--line);align-items:flex-start">
+        <div><b>${i + 1}. ${esc(x.name)}</b><div class="muted small">${esc(x.why)}</div></div>
+        <div class="row" style="flex:none;gap:6px">
+          <a class="btn small ghost" href="https://play.google.com/store/search?q=${encodeURIComponent(x.q)}&c=apps" target="_blank" rel="noopener" title="Android">▶ Play</a>
+          <a class="btn small ghost" href="https://apps.apple.com/search?term=${encodeURIComponent(x.q)}" target="_blank" rel="noopener" title="iPhone"> iPhone</a>
+        </div></div>`).join("")}
+      <div class="muted small" style="margin-top:6px">Install & sign in at home on Wi-Fi. On GrapheneOS, Uber / G7 work best with sandboxed Google Play installed.</div>
     </div>
 
     <h2>🗣️ French phrases</h2>

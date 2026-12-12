@@ -188,3 +188,11 @@ dialog::backdrop { background: rgba(10, 14, 25, .55); }
 .guide { margin: 8px 0 4px; padding-left: 22px; }
 .guide li { padding: 5px 0; }
 .guide-tips { margin: 4px 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+.alt { margin-top: 12px; }
+.alt summary { white-space: normal; }
+.alt .timeline { margin-top: 6px; }
+
+.fare { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 14px; }
+.fare th, .fare td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.fare th:first-child, .fare td:first-child { text-align: left; }

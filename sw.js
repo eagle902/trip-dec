@@ -1,6 +1,6 @@
 // Service worker: caches the app so it opens with no connection.
 // Bump VERSION whenever you change any file, so phones pick up the update.
-const VERSION = "paris-v6";
+const VERSION = "paris-v8";
 const SHELL = [
   "./",
   "index.html",

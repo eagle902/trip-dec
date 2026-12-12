@@ -146,7 +146,7 @@ const DAYS = [
       { time: "13:30", title: "Lunch", meal: "louvreLunch" },
       { time: "14:30", title: "Tuileries Garden → Concorde", place: "tuileries" },
       { time: "15:15", title: "Champs-Élysées", place: "champs" },
-      { time: "16:30", title: "Arc de Triomphe rooftop – sunset", place: "arc", doc: "arc", note: "Sunset ≈16:54" },
+      { time: "16:30", title: "Arc de Triomphe rooftop – sunset", place: "arc", doc: "arc", note: "Sunset ≈16:54 · lift closed for works – stairs only (~280 steps) · under-18s free" },
       { time: "18:30", title: "Dinner", meal: "champsDinner" },
     ],
   },
@@ -166,6 +166,16 @@ const DAYS = [
   {
     date: "2026-12-19",
     title: "Notre-Dame & fly home",
+    alt: {
+      title: "Alternative: Islamic & Moroccan Paris (instead of Saint-Germain)",
+      steps: [
+        ["11:00", "Institut du monde arabe – \"Les secrets de l'Alhambra\"", "Andalusian / Moorish art exhibition (to 16 May 2027) · free rooftop view of Notre-Dame · 10 min walk from Notre-Dame · museum itself closed for works", "Institut du monde arabe, 1 Rue des Fossés Saint-Bernard, Paris"],
+        ["12:30", "Lunch at the Grande Mosquée (halal)", "Moroccan restaurant: couscous, tagines, pastries · entrance 39 rue Geoffroy-Saint-Hilaire", "Restaurant de la Grande Mosquée de Paris, 39 Rue Geoffroy-Saint-Hilaire, Paris"],
+        ["14:00", "Visit the Grande Mosquée", "Moroccan-Andalusian tiles, gardens, minaret · ~€5 adults / €3 reduced · closed Fridays & Muslim holidays · avoid 12–14", "Grande Mosquée de Paris, 2 bis Place du Puits de l'Ermite, Paris"],
+        ["14:45", "Mint tea & pastries in the tea room", "~€2 a glass", "Salon de thé de la Grande Mosquée de Paris, Paris"],
+        ["15:15", "Head back for the bags (Uber Van)", "", ""],
+      ],
+    },
     items: [
       { time: "09:30", title: "Check out · leave bags", place: "home", doc: "hotel", note: "Check-out by 11:00" },
       { time: "10:00", title: "Notre-Dame", place: "notredame", doc: "notredame", note: "Free time slot opens ~72 h before" },
@@ -225,3 +235,13 @@ const CURRENCIES = [
 ];
 // Rough fallback per 1 EUR, used only until the first online fetch.
 const FALLBACK_RATES = { EUR: 1, SAR: 4.05, USD: 1.08, MAD: 11.0, TRY: 55.3 }; // ~11 Dec 2026
+
+// Useful apps, most useful first. Android links open the Play Store search; iPhone links open the App Store search.
+const APPS = [
+  { name: "Uber", why: "Rides – choose \"Van\" for 5 + luggage. (GrapheneOS: needs sandboxed Google Play)", q: "Uber" },
+  { name: "G7 Taxi", why: "Official Paris taxis & G7 Van · taxis don't need child seats", q: "G7 Taxi" },
+  { name: "Bonjour RATP", why: "Official metro/bus routes, live times, strikes & closures · iPhone: buy tickets too", q: "Bonjour RATP" },
+  { name: "Organic Maps", why: "Offline map – download Paris before you fly · opens the 📍 Map buttons (also on F-Droid). iPhone: Apple Maps is fine", q: "Organic Maps" },
+  { name: "Google Translate", why: "Download French for offline · point the camera at menus & signs", q: "Google Translate" },
+  { name: "Orange Travel", why: "Manage your eSIM & data balance", q: "Orange Travel" },
+];
