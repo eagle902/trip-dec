@@ -279,7 +279,7 @@ async function renderDocs() {
     }
   } catch {}
   view.innerHTML = `
-    <div class="spread"><h1>Documents</h1><button class="btn gold" id="add-btn">＋ Add</button></div>
+    <div class="spread"><h1>Documents</h1><div class="row"><label class="btn ghost" style="margin:0;color:inherit">📦 Bulk import<input type="file" id="bulk-file" accept=".zip,application/zip,application/pdf,image/*" multiple hidden></label><button class="btn gold" id="add-btn">＋ Add</button></div></div>
     <p class="muted small">Stored only on this phone (offline). Never uploaded – the GitHub page has no access to them. ${est}</p>
     ${groups.length ? groups.map((g) => `
       <h2>${g.c.icon} ${esc(g.c.label)}</h2>
@@ -292,7 +292,7 @@ async function renderDocs() {
           </div>
           <button class="btn small ghost" data-del="${d.id}" aria-label="Delete">🗑️</button>
         </div>`).join("")}`).join("")
-    : `<div class="card empty">No documents yet.<br>Tap <b>＋ Add</b> to store your visa, passports, flight and ticket PDFs or photos.</div>`}
+    : `<div class="card empty">No documents yet.<br><b>📦 Bulk import</b> a .zip prepared on your laptop (one folder per category: visa, passport, flight, hotel, eiffel, cruise, louvre, arc, notredame, insurance, esim) – or tap <b>＋ Add</b> for single files.</div>`}
     <h2>Backup</h2>
     <div class="card">
       <p class="small muted">Export everything to one file (save it to your phone storage) – handy if you ever reinstall the browser.</p>
@@ -305,6 +305,7 @@ async function renderDocs() {
     if (d) { img.src = URL.createObjectURL(d.blob); img.onload = () => URL.revokeObjectURL(img.src); }
   });
   $("#add-btn").onclick = openAddDoc;
+  $("#bulk-file").onchange = (e) => bulkImport(e.target.files);
   $("#export-btn").onclick = exportBackup;
   $("#import-file").onchange = (e) => importBackup(e.target.files[0]);
 }
@@ -333,6 +334,99 @@ $("#adddoc").addEventListener("close", async () => {
   toast(`Saved ${files.length} file${files.length > 1 ? "s" : ""}`);
   route();
 });
+
+/* ---------- Bulk import: a .zip (folders = categories) or many files at once ---------- */
+const CAT_WORDS = [ // specific first, generic (flight/hotel) last
+  ["visa", ["visa", "schengen"]],
+  ["passport", ["passport", "passports", "pasaport", "jawaz"]],
+  ["eiffel", ["eiffel", "toureiffel"]],
+  ["cruise", ["cruise", "bateaux", "vedettes", "seine", "boat"]],
+  ["louvre", ["louvre"]],
+  ["arc", ["arc", "triomphe"]],
+  ["notredame", ["notre", "notredame"]],
+  ["insurance", ["insurance", "assurance", "tameen"]],
+  ["esim", ["esim", "sim", "orange"]],
+  ["flight", ["flight", "flights", "boarding", "airline", "eticket", "saudia", "flynas", "itinerary"]],
+  ["hotel", ["hotel", "apartment", "maison", "booking", "reservation", "accommodation"]],
+];
+function guessCat(path) {
+  const p = path.toLowerCase().replace(/\\/g, "/");
+  const parts = p.split("/");
+  // Folder names win over file names; check from the closest folder outward, then the file name.
+  const candidates = [...parts.slice(0, -1).reverse(), parts[parts.length - 1]];
+  for (const part of candidates) {
+    const direct = DOC_CATS.find((c) => part === c.id);
+    if (direct) return direct.id;
+    for (const [id, words] of CAT_WORDS) if (words.some((w) => part.split(/[^a-z0-9]+/).includes(w) || part.includes(w) && w.length > 4)) return id;
+  }
+  return "other";
+}
+const MIME = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", gif: "image/gif" };
+const extOf = (n) => (n.split(".").pop() || "").toLowerCase();
+
+async function unzip(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const dv = new DataView(buf.buffer);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Not a valid zip file");
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const out = [];
+  const dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const nameBytes = buf.subarray(p + 46, p + 46 + nlen);
+    const name = dec.decode(nameBytes).replace(/\\/g, "/"); // PowerShell zips use backslashes
+    p += 46 + nlen + xlen + clen;
+    if (name.endsWith("/") || name.includes("__MACOSX") || name.split("/").pop().startsWith(".")) continue;
+    const lstart = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+    const data = buf.subarray(lstart, lstart + csize);
+    let bytes;
+    if (method === 0) bytes = data;
+    else if (method === 8) bytes = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else continue;
+    out.push({ path: name, blob: new Blob([bytes], { type: MIME[extOf(name)] || "application/octet-stream" }) });
+  }
+  return out;
+}
+
+async function bulkImport(fileList) {
+  const files = [...fileList];
+  if (!files.length) return;
+  let entries = [];
+  try {
+    for (const f of files) {
+      if (extOf(f.name) === "zip" || f.type.includes("zip")) entries.push(...(await unzip(f)));
+      else entries.push({ path: f.webkitRelativePath || f.name, blob: f });
+    }
+  } catch (e) { return toast("Import failed: " + e.message, 4000); }
+  entries = entries.filter((e) => MIME[extOf(e.path)]);
+  if (!entries.length) return toast("No PDFs or photos found", 3000);
+  const existing = new Set(DOCS.map((d) => d.name + "|" + d.size));
+  let added = 0, skipped = 0;
+  const counts = {};
+  for (const [i, e] of entries.entries()) {
+    const name = e.path.split("/").pop();
+    if (existing.has(name + "|" + e.blob.size)) { skipped++; continue; }
+    const cat = guessCat(e.path);
+    counts[cat] = (counts[cat] || 0) + 1;
+    await DB.put({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + i),
+      cat, label: name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "),
+      name, type: e.blob.type, size: e.blob.size, added: Date.now() + i, blob: e.blob,
+    });
+    added++;
+  }
+  try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
+  const summary = Object.entries(counts).map(([c, n]) => `${catOf(c).icon}${n}`).join(" ");
+  toast(`Imported ${added}${skipped ? `, skipped ${skipped} duplicate${skipped > 1 ? "s" : ""}` : ""} ${summary}`, 4500);
+  route();
+}
 
 /* Viewer */
 let pdfjsReady = null;
