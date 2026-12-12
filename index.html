@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Paris Trip</title>
+  <meta name="theme-color" content="#14213d">
+  <meta name="description" content="Offline trip companion: plan, tickets, weather, sun times.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🗼 <span id="brand-title">Paris</span></div>
+    <div class="clock" id="clock" aria-live="polite"></div>
+    <span class="net" id="net" title="Connection"></span>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="#today" data-tab="today"><span>☀️</span>Today</a>
+    <a href="#plan" data-tab="plan"><span>🗓️</span>Plan</a>
+    <a href="#docs" data-tab="docs"><span>🎫</span>Docs</a>
+    <a href="#weather" data-tab="weather"><span>🌤️</span>Weather</a>
+    <a href="#more" data-tab="more"><span>🧭</span>More</a>
+  </nav>
+
+  <dialog id="viewer">
+    <div class="viewer-bar">
+      <button class="btn ghost" data-close>✕ Close</button>
+      <strong id="viewer-title"></strong>
+      <button class="btn ghost" id="viewer-share" hidden>Open with…</button>
+    </div>
+    <div id="viewer-body" class="viewer-body"></div>
+  </dialog>
+
+  <dialog id="adddoc">
+    <form method="dialog" id="adddoc-form" class="sheet">
+      <h2>Add document</h2>
+      <p class="muted small">Stored only on this phone. Nothing is uploaded.</p>
+      <label>Files (PDF or photos)
+        <input type="file" id="add-files" accept="application/pdf,image/*" multiple required>
+      </label>
+      <label>Category
+        <select id="add-cat"></select>
+      </label>
+      <label>Label (optional)
+        <input type="text" id="add-label" placeholder="e.g. Kids' passports">
+      </label>
+      <div class="row end">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn" value="ok" id="add-ok">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

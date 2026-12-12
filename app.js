@@ -1,0 +1,611 @@
+/* Paris trip PWA – no build step, no frameworks, works offline. */
+"use strict";
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const view = $("#view");
+
+/* ---------- Time helpers (always Paris time) ---------- */
+function parisParts(d = new Date()) {
+  const f = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TRIP.tz, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute, hm: `${p.hour}:${p.minute}` };
+}
+const toMin = (hm) => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+const fmtTime = (d) => new Intl.DateTimeFormat("en-GB", { timeZone: TRIP.tz, hour: "2-digit", minute: "2-digit" }).format(d);
+const dayLabel = (iso, opts = { weekday: "short", day: "numeric", month: "short" }) =>
+  new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
+const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+
+/* ---------- Sun times, computed offline (sunrise equation) ---------- */
+function sunTimes(iso, lat = TRIP.lat, lng = TRIP.lng) {
+  const rad = Math.PI / 180;
+  const jd = Date.parse(iso + "T12:00:00Z") / 864e5 + 2440587.5;
+  const n = Math.round(jd - 2451545.0 + 0.0008);
+  const Js = n - lng / 360;
+  const M = (357.5291 + 0.98560028 * Js) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const L = (M + C + 180 + 102.9372) % 360;
+  const Jt = 2451545 + Js + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * L * rad);
+  const dec = Math.asin(Math.sin(L * rad) * Math.sin(23.4397 * rad));
+  const at = (h) => {
+    const cosW = (Math.sin(h * rad) - Math.sin(lat * rad) * Math.sin(dec)) / (Math.cos(lat * rad) * Math.cos(dec));
+    const w = Math.acos(Math.max(-1, Math.min(1, cosW))) / rad;
+    const toDate = (j) => new Date((j - 2440587.5) * 864e5);
+    return [toDate(Jt - w / 360), toDate(Jt + w / 360)];
+  };
+  const [rise, set] = at(-0.833);
+  const [dawn, dusk] = at(-6);
+  const dayMin = Math.round((set - rise) / 6e4);
+  return { rise, set, dawn, dusk, noon: new Date((Jt - 2440587.5) * 864e5), length: `${Math.floor(dayMin / 60)}h ${dayMin % 60}m` };
+}
+
+/* ---------- Maps ---------- */
+function mapLinks(placeKey) {
+  const p = PLACES[placeKey];
+  if (!p) return "";
+  const q = encodeURIComponent(p.q);
+  const geo = p.lat ? `geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}(${encodeURIComponent(p.name)})` : `geo:0,0?q=${q}`;
+  const web = `https://www.openstreetmap.org/search?query=${q}`;
+  return `<a class="btn small ghost" href="${geo}">📍 Map</a><a class="btn small ghost" href="${web}" target="_blank" rel="noopener">OSM</a>`;
+}
+
+/* ---------- IndexedDB document store ---------- */
+const DB = {
+  _db: null,
+  open() {
+    if (this._db) return Promise.resolve(this._db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("paris-trip", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("docs", { keyPath: "id" });
+      r.onsuccess = () => res((this._db = r.result));
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(mode, fn) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction("docs", mode);
+      const store = t.objectStore("docs");
+      let out;
+      Promise.resolve(fn(store)).then((v) => (out = v));
+      t.oncomplete = () => res(out);
+      t.onerror = () => rej(t.error);
+    });
+  },
+  all() {
+    return this.tx("readonly", (s) => new Promise((res) => { const r = s.getAll(); r.onsuccess = () => res(r.result); }));
+  },
+  put(doc) { return this.tx("readwrite", (s) => s.put(doc)); },
+  del(id) { return this.tx("readwrite", (s) => s.delete(id)); },
+  async get(id) {
+    return this.tx("readonly", (s) => new Promise((res) => { const r = s.get(id); r.onsuccess = () => res(r.result); }));
+  },
+};
+let DOCS = [];
+async function loadDocs() {
+  try { DOCS = (await DB.all()).sort((a, b) => a.added - b.added); } catch (e) { DOCS = []; console.warn(e); }
+}
+const catOf = (id) => DOC_CATS.find((c) => c.id === id) || DOC_CATS[DOC_CATS.length - 1];
+const docsFor = (cat) => DOCS.filter((d) => d.cat === cat);
+
+/* ---------- Small UI helpers ---------- */
+function toast(msg, ms = 2400) {
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+/* ---------- Weather (Open-Meteo, cached) ---------- */
+const WMO = {
+  0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"],
+  45: ["🌫️", "Fog"], 48: ["🌫️", "Icy fog"], 51: ["🌦️", "Light drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌧️", "Heavy drizzle"],
+  56: ["🌧️", "Freezing drizzle"], 57: ["🌧️", "Freezing drizzle"], 61: ["🌦️", "Light rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"],
+  66: ["🌧️", "Freezing rain"], 67: ["🌧️", "Freezing rain"], 71: ["🌨️", "Light snow"], 73: ["🌨️", "Snow"], 75: ["❄️", "Heavy snow"],
+  77: ["🌨️", "Snow grains"], 80: ["🌦️", "Showers"], 81: ["🌧️", "Showers"], 82: ["⛈️", "Heavy showers"],
+  85: ["🌨️", "Snow showers"], 86: ["❄️", "Snow showers"], 95: ["⛈️", "Thunderstorm"], 96: ["⛈️", "Thunderstorm"], 99: ["⛈️", "Thunderstorm"],
+};
+const wmo = (c) => WMO[c] || ["🌡️", "—"];
+
+async function getWeather(force = false) {
+  const cached = store.get("wx", null);
+  const fresh = cached && Date.now() - cached.at < 60 * 60 * 1000;
+  if (cached && fresh && !force) return cached;
+  if (!navigator.onLine) return cached;
+  const today = parisParts().date;
+  // Forecast window: from today (or trip start) to trip end, max 16 days ahead.
+  const startD = today > TRIP.start ? today : TRIP.start;
+  const span = daysBetween(today, TRIP.end);
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude: TRIP.lat, longitude: TRIP.lng, timezone: TRIP.tz,
+    current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset",
+    hourly: "temperature_2m,precipitation_probability,weather_code",
+    ...(span >= 0 && span <= 15 ? { start_date: startD <= TRIP.end ? startD : today, end_date: TRIP.end } : { forecast_days: 7 }),
+  });
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    const out = { at: Date.now(), data };
+    store.set("wx", out);
+    return out;
+  } catch (e) {
+    console.warn("weather", e);
+    return cached;
+  }
+}
+
+/* ---------- Currency (open.er-api.com, cached) ---------- */
+async function getRates(force = false) {
+  const cached = store.get("fx", null);
+  if (cached && !force && Date.now() - cached.at < 12 * 3600 * 1000) return cached;
+  if (!navigator.onLine) return cached || { at: 0, rates: FALLBACK_RATES, fallback: true };
+  try {
+    const r = await fetch("https://open.er-api.com/v6/latest/EUR", { cache: "no-store" });
+    const j = await r.json();
+    if (j.result !== "success") throw new Error("fx");
+    const rates = {};
+    CURRENCIES.forEach((c) => (rates[c.code] = j.rates[c.code]));
+    const out = { at: Date.now(), rates, source: j.time_last_update_utc };
+    store.set("fx", out);
+    return out;
+  } catch (e) {
+    console.warn("fx", e);
+    return cached || { at: 0, rates: FALLBACK_RATES, fallback: true };
+  }
+}
+
+/* ---------- Views ---------- */
+function itemState(day, item, idx, now) {
+  if (now.date < day.date) return "";
+  if (now.date > day.date) return "past";
+  const start = toMin(item.time);
+  const next = day.items[idx + 1] ? toMin(day.items[idx + 1].time) : start + 90;
+  if (now.minutes >= next) return "past";
+  if (now.minutes >= start) return "now";
+  const firstFuture = day.items.findIndex((it) => toMin(it.time) > now.minutes);
+  return firstFuture === idx ? "next" : "";
+}
+
+function timelineHTML(day, now) {
+  return `<ul class="timeline">${day.items.map((it, i) => {
+    const st = itemState(day, it, i, now);
+    const docBtn = it.doc && docsFor(it.doc).length
+      ? `<button class="btn small gold" data-open-cat="${it.doc}">${catOf(it.doc).icon} Show ${esc(catOf(it.doc).label)}</button>` : "";
+    const actions = [docBtn, it.place ? mapLinks(it.place) : ""].join("");
+    return `<li class="tl-item ${st}">
+      <div class="tl-time">${it.time}</div>
+      <div>
+        ${st === "now" ? '<div class="tag">Now</div>' : st === "next" ? '<div class="tag">Next</div>' : ""}
+        <div class="tl-title">${esc(it.title)}</div>
+        ${it.note ? `<div class="tl-note">${esc(it.note)}</div>` : ""}
+        ${actions ? `<div class="tl-actions">${actions}</div>` : ""}
+      </div></li>`;
+  }).join("")}</ul>`;
+}
+
+function sunCard(iso) {
+  const s = sunTimes(iso);
+  return `<div class="card"><div class="grid4">
+    <div><div class="muted small">Sunrise</div><b>🌅 ${fmtTime(s.rise)}</b></div>
+    <div><div class="muted small">Sunset</div><b>🌇 ${fmtTime(s.set)}</b></div>
+    <div><div class="muted small">Dark by</div><b>🌃 ${fmtTime(s.dusk)}</b></div>
+    <div><div class="muted small">Daylight</div><b>${s.length}</b></div>
+  </div></div>`;
+}
+
+async function renderToday(fromRoute = false) {
+  const now = parisParts();
+  const inTrip = now.date >= TRIP.start && now.date <= TRIP.end;
+  let html = "";
+  if (now.date < TRIP.start) {
+    const d = daysBetween(now.date, TRIP.start);
+    html += `<div class="card hero"><div class="muted">Paris starts in</div><div class="big">${d} day${d === 1 ? "" : "s"}</div>
+      <div class="muted">${dayLabel(TRIP.start, { weekday: "long", day: "numeric", month: "long" })} – ${dayLabel(TRIP.end, { weekday: "long", day: "numeric", month: "long" })}</div></div>`;
+    const todo = store.get("checklist", null);
+    const items = todo || CHECKLIST_DEFAULT.map((t) => ({ t, done: false }));
+    const left = items.filter((i) => !i.done).length;
+    html += `<a class="card" href="#more" style="display:block;text-decoration:none"><div class="spread"><div><h3>Before you go</h3><div class="muted small">${left} of ${items.length} still to do</div></div><span class="pill">Checklist →</span></div></a>`;
+    html += `<h2>First day · ${dayLabel(DAYS[0].date)}</h2>${sunCard(DAYS[0].date)}<div class="card">${timelineHTML(DAYS[0], now)}</div>`;
+  } else if (inTrip) {
+    const day = DAYS.find((d) => d.date === now.date);
+    const idx = DAYS.indexOf(day);
+    html += `<div class="card hero"><div class="muted">Day ${idx + 1} of ${DAYS.length} · ${dayLabel(day.date, { weekday: "long", day: "numeric", month: "long" })}</div>
+      <div class="big">${esc(day.title)}</div><div id="today-wx" class="muted"></div></div>`;
+    html += sunCard(day.date);
+    html += `<div class="card">${timelineHTML(day, now)}</div>`;
+  } else {
+    html += `<div class="card hero"><div class="big">Bon retour ! 👋</div><div class="muted">Hope Paris was wonderful.</div></div>`;
+  }
+  html += quickDocsHTML();
+  view.innerHTML = html;
+  if (inTrip && fromRoute) {
+    const cur = view.querySelector(".tl-item.now, .tl-item.next");
+    if (cur) cur.scrollIntoView({ block: "center" });
+  }
+  if (inTrip) {
+    const w = await getWeather();
+    const box = $("#today-wx");
+    if (w && box) {
+      const c = w.data.current;
+      const di = w.data.daily.time.indexOf(now.date);
+      const [ic, label] = wmo(c.weather_code);
+      box.innerHTML = `${ic} ${Math.round(c.temperature_2m)}°C now (feels ${Math.round(c.apparent_temperature)}°) · ${label}` +
+        (di >= 0 ? ` · ${Math.round(w.data.daily.temperature_2m_min[di])}° / ${Math.round(w.data.daily.temperature_2m_max[di])}° · rain ${w.data.daily.precipitation_probability_max[di] ?? "–"}%` : "");
+    }
+  }
+}
+
+function quickDocsHTML() {
+  const key = ["visa", "passport", "flight", "hotel"];
+  const have = key.filter((k) => docsFor(k).length);
+  if (!have.length) {
+    return `<a class="card" href="#docs" style="display:block;text-decoration:none"><h3>🎫 Add your documents</h3><div class="muted small">Visa, passports, flights, tickets – kept offline on this phone only.</div></a>`;
+  }
+  return `<h2>Quick documents</h2><div class="row">${have.map((k) => `<button class="btn ghost" data-open-cat="${k}">${catOf(k).icon} ${esc(catOf(k).label)}</button>`).join("")}</div>`;
+}
+
+function renderPlan() {
+  const now = parisParts();
+  view.innerHTML = `<h1>The plan</h1>` + DAYS.map((d, i) => `
+    <div class="card" id="day-${d.date}">
+      <div class="spread"><div><div class="tag">Day ${i + 1} · ${dayLabel(d.date)}</div><h3>${esc(d.title)}</h3></div>
+      <span class="pill">🌇 ${fmtTime(sunTimes(d.date).set)}</span></div>
+      ${timelineHTML(d, now)}
+    </div>`).join("");
+  const today = $(`#day-${now.date}`);
+  if (today) today.scrollIntoView({ block: "start" });
+}
+
+async function renderDocs() {
+  await loadDocs();
+  const groups = DOC_CATS.map((c) => ({ c, list: docsFor(c.id) })).filter((g) => g.list.length);
+  let est = "";
+  try {
+    if (navigator.storage?.estimate) {
+      const e = await navigator.storage.estimate();
+      const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      est = `${(e.usage / 1048576).toFixed(1)} MB used · ${persisted ? "🔒 protected from auto-cleanup" : "⚠️ not yet protected"}`;
+    }
+  } catch {}
+  view.innerHTML = `
+    <div class="spread"><h1>Documents</h1><button class="btn gold" id="add-btn">＋ Add</button></div>
+    <p class="muted small">Stored only on this phone (offline). Never uploaded – the GitHub page has no access to them. ${est}</p>
+    ${groups.length ? groups.map((g) => `
+      <h2>${g.c.icon} ${esc(g.c.label)}</h2>
+      ${g.list.map((d) => `
+        <div class="card doc">
+          <div class="doc-thumb" data-open="${d.id}">${d.type.startsWith("image/") ? `<img alt="" data-thumb="${d.id}">` : "📄"}</div>
+          <div class="doc-main" data-open="${d.id}">
+            <div class="doc-name">${esc(d.label || d.name)}</div>
+            <div class="muted small">${esc(d.name)} · ${(d.size / 1024).toFixed(0)} KB</div>
+          </div>
+          <button class="btn small ghost" data-del="${d.id}" aria-label="Delete">🗑️</button>
+        </div>`).join("")}`).join("")
+    : `<div class="card empty">No documents yet.<br>Tap <b>＋ Add</b> to store your visa, passports, flight and ticket PDFs or photos.</div>`}
+    <h2>Backup</h2>
+    <div class="card">
+      <p class="small muted">Export everything to one file (save it to your phone storage) – handy if you ever reinstall the browser.</p>
+      <div class="row"><button class="btn ghost" id="export-btn">⬇️ Export backup</button>
+      <label class="btn ghost" style="margin:0;color:inherit">⬆️ Import backup<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
+    </div>`;
+  // thumbnails
+  view.querySelectorAll("img[data-thumb]").forEach((img) => {
+    const d = DOCS.find((x) => x.id === img.dataset.thumb);
+    if (d) { img.src = URL.createObjectURL(d.blob); img.onload = () => URL.revokeObjectURL(img.src); }
+  });
+  $("#add-btn").onclick = openAddDoc;
+  $("#export-btn").onclick = exportBackup;
+  $("#import-file").onchange = (e) => importBackup(e.target.files[0]);
+}
+
+function openAddDoc() {
+  const dlg = $("#adddoc");
+  $("#add-cat").innerHTML = DOC_CATS.map((c) => `<option value="${c.id}">${c.icon} ${esc(c.label)}</option>`).join("");
+  $("#adddoc-form").reset();
+  dlg.showModal();
+}
+$("#adddoc").addEventListener("close", async () => {
+  const dlg = $("#adddoc");
+  if (dlg.returnValue !== "ok") return;
+  const files = [...$("#add-files").files];
+  const cat = $("#add-cat").value;
+  const label = $("#add-label").value.trim();
+  if (!files.length) return;
+  for (const [i, f] of files.entries()) {
+    await DB.put({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + i),
+      cat, label: label ? (files.length > 1 ? `${label} (${i + 1})` : label) : "",
+      name: f.name, type: f.type || "application/octet-stream", size: f.size, added: Date.now() + i, blob: f,
+    });
+  }
+  try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
+  toast(`Saved ${files.length} file${files.length > 1 ? "s" : ""}`);
+  route();
+});
+
+/* Viewer */
+let pdfjsReady = null;
+function loadPdfJs() {
+  if (pdfjsReady) return pdfjsReady;
+  pdfjsReady = new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "vendor/pdf.min.js";
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js"; res(window.pdfjsLib); };
+    s.onerror = () => { pdfjsReady = null; rej(new Error("pdf.js failed to load")); };
+    document.head.appendChild(s);
+  });
+  return pdfjsReady;
+}
+
+async function openDoc(id) {
+  const d = DOCS.find((x) => x.id === id) || (await DB.get(id));
+  if (!d) return;
+  const dlg = $("#viewer");
+  const body = $("#viewer-body");
+  $("#viewer-title").textContent = d.label || d.name;
+  body.innerHTML = '<p class="muted">Loading…</p>';
+  const shareBtn = $("#viewer-share");
+  const file = new File([d.blob], d.name, { type: d.type });
+  shareBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+  shareBtn.onclick = () => navigator.share({ files: [file], title: d.name }).catch(() => {});
+  dlg.showModal();
+  if (d.type.startsWith("image/")) {
+    const url = URL.createObjectURL(d.blob);
+    body.innerHTML = `<img alt="${esc(d.name)}" src="${url}">`;
+  } else if (d.type === "application/pdf" || d.name.toLowerCase().endsWith(".pdf")) {
+    try {
+      const pdfjs = await loadPdfJs();
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await d.blob.arrayBuffer()) }).promise;
+      body.innerHTML = "";
+      const width = Math.min(body.clientWidth - 16, 900);
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const base = page.getViewport({ scale: 1 });
+        const scale = (width / base.width) * Math.min(window.devicePixelRatio || 1, 3);
+        const vp = page.getViewport({ scale });
+        const canvas = document.createElement("canvas");
+        canvas.width = vp.width; canvas.height = vp.height;
+        canvas.style.width = width + "px";
+        body.appendChild(canvas);
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+      }
+    } catch (e) {
+      console.warn(e);
+      body.innerHTML = `<p>Couldn't render this PDF here.</p><p><a class="btn" href="${URL.createObjectURL(d.blob)}" download="${esc(d.name)}">Open / save the file</a></p>`;
+    }
+  } else {
+    body.innerHTML = `<p><a class="btn" href="${URL.createObjectURL(d.blob)}" download="${esc(d.name)}">Open / save the file</a></p>`;
+  }
+}
+$("#viewer").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) $("#viewer").close(); });
+$("#viewer").addEventListener("close", () => { $("#viewer-body").innerHTML = ""; });
+
+async function openCat(cat) {
+  const list = docsFor(cat);
+  if (list.length === 1) return openDoc(list[0].id);
+  location.hash = "#docs";
+}
+
+/* Backup */
+const blobToDataURL = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+async function exportBackup() {
+  await loadDocs();
+  const items = await Promise.all(DOCS.map(async (d) => ({ ...d, blob: undefined, data: await blobToDataURL(d.blob) })));
+  const blob = new Blob([JSON.stringify({ app: "paris-trip", v: 1, at: new Date().toISOString(), checklist: store.get("checklist", null), docs: items })], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `paris-trip-backup-${parisParts().date}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function importBackup(file) {
+  if (!file) return;
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.app !== "paris-trip") throw new Error("Not a Paris trip backup");
+    for (const d of j.docs || []) {
+      const blob = await (await fetch(d.data)).blob();
+      const { data, ...rest } = d;
+      await DB.put({ ...rest, blob });
+    }
+    if (j.checklist) store.set("checklist", j.checklist);
+    toast(`Restored ${j.docs?.length || 0} documents`);
+    route();
+  } catch (e) { toast("Import failed: " + e.message); }
+}
+
+async function renderWeather(force = false) {
+  view.innerHTML = `<div class="spread"><h1>Weather & sun</h1><button class="btn small ghost" id="wx-refresh">↻ Refresh</button></div><div id="wx">Loading…</div>`;
+  $("#wx-refresh").onclick = () => renderWeather(true);
+  const w = await getWeather(force);
+  const box = $("#wx");
+  const sunOnly = DAYS.map((d) => d.date);
+  let html = "";
+  if (w) {
+    const D = w.data.daily, H = w.data.hourly, C = w.data.current;
+    const [ic, lab] = wmo(C.weather_code);
+    html += `<div class="card hero"><div class="muted">Paris now</div><div class="row"><span class="wx-icon">${ic}</span><span class="big">${Math.round(C.temperature_2m)}°C</span></div>
+      <div class="muted">${lab} · feels ${Math.round(C.apparent_temperature)}° · wind ${Math.round(C.wind_speed_10m)} km/h</div></div>`;
+    const tripDays = D.time.filter((t) => t >= TRIP.start && t <= TRIP.end);
+    if (!tripDays.length) html += `<div class="card muted small">The forecast for your trip dates appears within 16 days of travel. Showing the coming week in Paris instead.</div>`;
+    const showDays = tripDays.length ? tripDays : D.time;
+    html += showDays.map((t) => {
+      const i = D.time.indexOf(t);
+      const [dic, dlab] = wmo(D.weather_code[i]);
+      const s = sunTimes(t);
+      const hours = H.time.map((ht, hi) => ({ ht, hi })).filter((x) => x.ht.startsWith(t) && +x.ht.slice(11, 13) >= 8 && +x.ht.slice(11, 13) <= 21 && +x.ht.slice(11, 13) % 2 === 0);
+      return `<div class="card">
+        <div class="wx-day"><div><div class="tag">${dayLabel(t)}${DAYS.find((d) => d.date === t) ? " · " + esc(DAYS.find((d) => d.date === t).title) : ""}</div>
+          <div>${dlab} · rain ${D.precipitation_probability_max[i] ?? "–"}% · wind ${Math.round(D.wind_speed_10m_max[i])} km/h</div>
+          <div class="muted small">🌅 ${fmtTime(s.rise)} · 🌇 ${fmtTime(s.set)} · dark ${fmtTime(s.dusk)}</div></div>
+          <div style="text-align:right"><div class="wx-icon">${dic}</div><div class="wx-temp">${Math.round(D.temperature_2m_max[i])}°<span class="muted" style="font-size:16px"> / ${Math.round(D.temperature_2m_min[i])}°</span></div></div>
+        </div>
+        ${hours.length ? `<div class="hours" style="margin-top:10px">${hours.map(({ ht, hi }) => `<div class="hour">${ht.slice(11, 16)}<b>${wmo(H.weather_code[hi])[0]}</b>${Math.round(H.temperature_2m[hi])}°<div class="muted">${H.precipitation_probability[hi] ?? 0}%</div></div>`).join("")}</div>` : ""}
+      </div>`;
+    }).join("");
+    html += `<p class="muted small">Updated ${new Date(w.at).toLocaleString("en-GB", { timeZone: TRIP.tz, dateStyle: "short", timeStyle: "short" })} Paris time · Open-Meteo${navigator.onLine ? "" : " · offline (cached)"}</p>`;
+  } else {
+    html += `<div class="card muted">No weather yet – connect once and it will be cached for offline use.</div>`;
+  }
+  html += `<h2>Sun times (work offline)</h2>` + sunOnly.map((t) => {
+    const s = sunTimes(t);
+    return `<div class="card spread"><b>${dayLabel(t)}</b><span>🌅 ${fmtTime(s.rise)} · 🌇 ${fmtTime(s.set)} · 🌃 ${fmtTime(s.dusk)}</span></div>`;
+  }).join("");
+  html += `<p class="muted small">🗼 The Eiffel Tower sparkles for 5 minutes on the hour after dark.</p>`;
+  box.innerHTML = html;
+}
+
+async function renderMore() {
+  const list = store.get("checklist", null) || CHECKLIST_DEFAULT.map((t) => ({ t, done: false }));
+  view.innerHTML = `
+    <h1>More</h1>
+    <h2>💱 Currency</h2>
+    <div class="card" id="fx">
+      ${CURRENCIES.map((c) => `<div class="fx-row"><span class="fx-code">${c.flag} ${c.code}</span><input inputmode="decimal" data-cur="${c.code}" aria-label="${c.name}"></div>`).join("")}
+      <div class="spread"><span class="muted small" id="fx-src">Loading rates…</span><button class="btn small ghost" id="fx-refresh">↻</button></div>
+    </div>
+
+    <h2>✅ Checklist</h2>
+    <div class="card" id="check">
+      ${list.map((x, i) => `<label class="check ${x.done ? "done" : ""}"><input type="checkbox" data-i="${i}" ${x.done ? "checked" : ""}><span>${esc(x.t)}</span></label>`).join("")}
+      <form id="check-add" class="row" style="margin-top:8px"><input id="check-new" placeholder="Add item…" style="flex:1;margin:0"><button class="btn small">Add</button></form>
+    </div>
+
+    <h2>🏠 Apartment</h2>
+    <div class="card">
+      <h3>${esc(TRIP.home.name)}</h3>
+      <div>${esc(TRIP.home.address)}</div>
+      <div class="muted small" style="margin:6px 0">${esc(TRIP.home.notes)}</div>
+      <div class="row"><a class="btn small" href="tel:${TRIP.home.phone}">📞 ${TRIP.home.phoneLabel}</a>
+      <a class="btn small ghost" href="mailto:${TRIP.home.email}">✉️ Email</a>${mapLinks("home")}</div>
+    </div>
+
+    <h2>🆘 Emergency</h2>
+    <div class="card">
+      ${EMERGENCY.map((e) => `<div class="spread" style="padding:6px 0"><span>${esc(e.label)}</span><a class="btn small danger" href="tel:${e.number}">📞 ${e.number}</a></div>`).join("")}
+      <div style="padding:6px 0"><b>Saudi Embassy, Paris</b><div class="small">92 rue de Courcelles, 75008 · fremb@mofa.gov.sa</div>
+      <div class="row" style="margin-top:6px"><a class="btn small ghost" href="tel:+33146794000">📞 +33 1 46 79 40 00</a>${mapLinks("embassy")}</div>
+      <div class="muted small">Number from embassy directories – confirm before you need it.</div></div>
+      <div class="muted small">Pharmacies: green cross sign. Lost passport → police report (commissariat), then the embassy.</div>
+    </div>
+
+    <h2>🍽️ Food</h2>
+    <div class="card">${FOOD.map((f) => `<div style="padding:6px 0;border-bottom:1px dashed var(--line)"><b>${esc(f.name)}</b><div class="muted small">${esc(f.note)}</div>
+      <div class="tl-actions">${f.place ? mapLinks(f.place) : `<a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(f.q)}">📍 Map</a>`}</div></div>`).join("")}
+      <div class="muted small" style="margin-top:6px">Halal check: look for an AVS / Achahada certificate at the door.</div></div>
+
+    <h2>🚇 Getting around</h2>
+    <div class="card small">
+      <p><b>Navigo Easy</b> – €2 card per person at any metro machine, no ID. Load a number of tickets (metro ~€2.55, bus ~€2.05; reduced fare ages 4–9). Adult and child tickets can't share a card.</p>
+      <p><b>5 people + luggage</b> → book <b>Uber Van</b> or <b>G7 Van</b>; normal taxis take 4.</p>
+      <p><b>Home stations:</b> École Militaire / La Tour-Maubourg (line 8).</p>
+    </div>
+
+    <h2>🗣️ French phrases</h2>
+    <div class="card">${PHRASES.map(([fr, say, en], i) => `<div class="phrase"><div><div class="fr">${esc(fr)}</div><div class="muted small">${esc(say)} · ${esc(en)}</div></div><button class="btn small ghost" data-say="${i}" aria-label="Speak">🔊</button></div>`).join("")}</div>
+
+    <h2>🔌 Plugs</h2>
+    <div class="card small">France uses <b>Type E/F</b> (two round pins), 230 V. Saudi Type G plugs need a <b>UK→EU adapter</b>; no voltage converter needed.</div>
+
+    <p class="muted small" style="text-align:center;margin-top:20px">Works offline · your documents never leave this phone<br><button class="btn small ghost" id="update-btn" style="margin-top:8px">Check for app update</button></p>`;
+
+  // Checklist
+  const save = (l) => store.set("checklist", l);
+  view.querySelectorAll("#check input[type=checkbox]").forEach((cb) => (cb.onchange = () => {
+    list[+cb.dataset.i].done = cb.checked; save(list); cb.closest(".check").classList.toggle("done", cb.checked);
+  }));
+  $("#check-add").onsubmit = (e) => { e.preventDefault(); const v = $("#check-new").value.trim(); if (!v) return; list.push({ t: v, done: false }); save(list); renderMore(); };
+
+  // Phrases
+  view.querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => {
+    if (!("speechSynthesis" in window)) return toast("Speech not available on this phone");
+    const u = new SpeechSynthesisUtterance(PHRASES[+b.dataset.say][0]);
+    u.lang = "fr-FR"; u.rate = 0.85;
+    const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith("fr"));
+    if (v) u.voice = v; else if (!speechSynthesis.getVoices().length) toast("No French voice installed – showing pronunciation only");
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  }));
+
+  // Currency
+  const inputs = [...view.querySelectorAll("#fx input")];
+  let fx = await getRates();
+  const fmt = (n) => (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(2));
+  const recalc = (src) => {
+    const v = parseFloat(String(src.value).replace(",", "."));
+    if (isNaN(v)) { inputs.forEach((i) => i !== src && (i.value = "")); return; }
+    const eur = v / fx.rates[src.dataset.cur];
+    inputs.forEach((i) => { if (i !== src) i.value = fmt(eur * fx.rates[i.dataset.cur]); });
+    store.set("fx-last", { cur: src.dataset.cur, v: src.value });
+  };
+  const showSrc = () => {
+    $("#fx-src").textContent = fx.fallback ? "Approximate rates (offline) – connect to update"
+      : `Rates ${new Date(fx.at).toLocaleDateString("en-GB")} · 1 € = ${fx.rates.SAR.toFixed(2)} SAR`;
+  };
+  inputs.forEach((i) => (i.oninput = () => recalc(i)));
+  const last = store.get("fx-last", { cur: "EUR", v: "10" });
+  const startInput = inputs.find((i) => i.dataset.cur === last.cur) || inputs[0];
+  startInput.value = last.v; recalc(startInput); showSrc();
+  $("#fx-refresh").onclick = async () => { fx = await getRates(true); showSrc(); recalc(inputs.find((i) => i.value) || inputs[0]); };
+
+  $("#update-btn").onclick = async () => {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (!reg) return toast("Offline support not active");
+    await reg.update(); toast("Checked – reopen the app to apply any update");
+  };
+}
+
+/* ---------- Router & global events ---------- */
+const ROUTES = { today: renderToday, plan: renderPlan, docs: renderDocs, weather: () => renderWeather(false), more: renderMore };
+async function route() {
+  const tab = (location.hash || "#today").slice(1);
+  const fn = ROUTES[tab] || renderToday;
+  document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+  await loadDocs();
+  await fn(true);
+  view.focus({ preventScroll: true });
+}
+window.addEventListener("hashchange", () => { window.scrollTo(0, 0); route(); });
+
+view.addEventListener("click", async (e) => {
+  const open = e.target.closest("[data-open]");
+  const openCatBtn = e.target.closest("[data-open-cat]");
+  const del = e.target.closest("[data-del]");
+  if (open) openDoc(open.dataset.open);
+  else if (openCatBtn) openCat(openCatBtn.dataset.openCat);
+  else if (del) {
+    const d = DOCS.find((x) => x.id === del.dataset.del);
+    if (d && confirm(`Delete "${d.label || d.name}" from this phone?`)) { await DB.del(d.id); toast("Deleted"); route(); }
+  }
+});
+
+function tick() {
+  const p = parisParts();
+  $("#clock").innerHTML = `Paris ${p.hm}<br><span style="opacity:.75">${dayLabel(p.date)}</span>`;
+}
+function netState() { $("#net").classList.toggle("off", !navigator.onLine); $("#net").title = navigator.onLine ? "Online" : "Offline"; }
+window.addEventListener("online", netState);
+window.addEventListener("offline", netState);
+
+let lastMinute = -1;
+setInterval(() => {
+  tick();
+  const m = parisParts().minutes;
+  if (m !== lastMinute) { lastMinute = m; if (["#today", ""].includes(location.hash) && !document.querySelector("dialog[open]")) renderToday(); }
+}, 20000);
+
+tick(); netState(); route();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((e) => console.warn("SW", e)));
+}
