@@ -65,7 +65,57 @@ const PLACES = {
   embassy: { name: "Saudi Embassy", q: "Ambassade d'Arabie Saoudite, 92 Rue de Courcelles, 75008 Paris" },
 };
 
-// The plan. time "HH:MM" Paris time. doc = category to surface a "Show ticket" button.
+// Meal suggestions (shown when you tap a Lunch / Dinner entry).
+const MEALS = {
+  eiffelLunch: [
+    { name: "Melby", note: "AVS-certified halal smash burgers · tiny, go at opening (11:00)", q: "Melby, 33 Avenue de La Motte-Picquet, 75007 Paris" },
+    { name: "Snack&Rush", note: "Halal burgers & chicken by the tower · counter service", q: "Snack&Rush, 4 Rue Desaix, 75015 Paris" },
+    { name: "BCBG Gourmet Tour Eiffel", note: "Sit-down halal burgers, kids' menus · check the certificate at the door", q: "BCBG Gourmet, 96 Boulevard de Grenelle, Paris" },
+  ],
+  homeDinner: [
+    { name: "Melby (takeaway)", note: "Halal burgers 5 min from the apartment · open to midnight", q: "Melby, 33 Avenue de La Motte-Picquet, 75007 Paris" },
+    { name: "Rue Cler", note: "Bakeries, cheese, fruit – easy picnic dinner at the apartment", q: "Rue Cler, 75007 Paris" },
+    { name: "Franprix rue Cler", note: "Supermarket: smoked salmon, wholewheat bread, cheese", q: "Franprix, 27 Rue Cler, Paris" },
+  ],
+  louvreLunch: [
+    { name: "Angelina", note: "Famous hot chocolate & pastries (sweet, no meat) · one cup for two kids", q: "Angelina, 226 Rue de Rivoli, Paris" },
+    { name: "Bakery \"formule\"", note: "Sandwich + drink + dessert ~€8–12 · ask for saumon fumé or fromage", q: "boulangerie near Musée du Louvre, Paris" },
+  ],
+  champsDinner: [
+    { name: "Bistro Bagdad", note: "Halal", q: "Bistro Bagdad, Paris" },
+    { name: "Mayfair Garden", note: "Halal", q: "Mayfair Garden, Paris" },
+  ],
+  montmartreLunch: [
+    { name: "Coquelicot", note: "Bakery-café in Montmartre · sandwiches, quiche, pastries", q: "Coquelicot, 24 Rue des Abbesses, Paris" },
+    { name: "Bakery \"formule\"", note: "Fish or cheese sandwich + drink + dessert", q: "boulangerie Montmartre, Paris" },
+  ],
+  saintGermainLunch: [
+    { name: "Poilâne Cuisine de Bar", note: "Tartines on Poilâne sourdough – smoked salmon, cheese", q: "Poilâne Cuisine de Bar, 38 Rue Debelleyme, Paris" },
+    { name: "Bakery \"formule\"", note: "Quick sandwich lunch", q: "boulangerie Saint-Germain-des-Prés, Paris" },
+  ],
+};
+
+// Step-by-step guides (shown when you tap the button on a plan item).
+const GUIDES = {
+  louvre: {
+    title: "Kid-friendly route (~2.5 h)",
+    steps: [
+      ["Egyptian antiquities", "Mummies, sarcophagi, the Great Sphinx – do this first while the kids are fresh (Sully wing)"],
+      ["Venus de Milo", "Greek sculpture, ground floor (Sully)"],
+      ["Winged Victory of Samothrace", "Top of the Daru staircase – great photo spot"],
+      ["Mona Lisa", "Room 711, Denon wing · crowded: quick look & photo, then move on"],
+      ["Napoleon III apartments", "Gold, chandeliers, palace rooms (Richelieu, 1st floor)"],
+    ],
+    tips: [
+      "Take a free map at the entrance – let the 12-year-old navigate",
+      "Snack / toilet break halfway (cafés inside)",
+      "If the 5-year-old fades, one parent can go to the Tuileries right outside",
+      "No time limit inside – only the entry time matters",
+    ],
+  },
+};
+
+// The plan. time "HH:MM" Paris time. doc = category for a "Show ticket" button. meal = key in MEALS.
 const DAYS = [
   {
     date: "2026-12-16",
@@ -73,8 +123,8 @@ const DAYS = [
     items: [
       { time: "07:00", title: "Land at CDG", place: "cdg", doc: "flight", note: "Uber Van / G7 Van for 5 + luggage" },
       { time: "09:30", title: "Drop bags at the apartment", place: "home", doc: "hotel" },
-      { time: "10:00", title: "Breakfast on rue Cler + 5 Navigo Easy cards", place: "ecoleMil", note: "Machine at École Militaire: €2 card each, load metro tickets (kids 4–9 reduced)" },
-      { time: "11:15", title: "Lunch at Melby", place: "melby", note: "AVS halal smash burgers · small, go early" },
+      { time: "10:00", title: "Rue Cler + 5 Navigo Easy cards", place: "ecoleMil", note: "Machine at École Militaire: €2 card each, load metro tickets (kids 4–9 reduced)" },
+      { time: "11:15", title: "Lunch", meal: "eiffelLunch" },
       { time: "12:00", title: "Hotel", place: "home" },
       { time: "13:00", title: "Eiffel Tower security line", place: "eiffel" },
       { time: "13:30", title: "Eiffel Tower – summit by lift", place: "eiffel", doc: "eiffel", note: "If the top queue is > 20 min, stay on the 2nd floor" },
@@ -82,21 +132,22 @@ const DAYS = [
       { time: "16:00", title: "Seine cruise – sunset", place: "bateaux", doc: "cruise", note: "Pontoon no. 3 · next departure (~every 30–40 min) · sunset ≈16:55" },
       { time: "17:15", title: "Crêpes at the pier kiosk", place: "bateaux" },
       { time: "18:00", title: "Eiffel sparkle from Trocadéro", place: "trocadero", note: "Sparkles 5 min on the hour" },
-      { time: "18:30", title: "Uber Van home · dinner near the apartment", place: "home" },
+      { time: "18:30", title: "Uber Van home", place: "home" },
+      { time: "19:00", title: "Dinner", meal: "homeDinner" },
     ],
   },
   {
     date: "2026-12-17",
     title: "Louvre & Champs-Élysées",
     items: [
-      { time: "08:30", title: "Leave for the Louvre", place: "louvre", note: "Metro line 8 → line 1, or Uber Van" },
-      { time: "09:00", title: "Louvre", place: "louvre", doc: "louvre", note: "Under-18s free but need a time slot" },
-      { time: "11:30", title: "Tuileries Garden", place: "tuileries" },
-      { time: "12:30", title: "Angelina – hot chocolate", place: "angelina", note: "One cup is plenty for two kids" },
-      { time: "13:45", title: "Place de la Concorde", place: "concorde" },
-      { time: "14:30", title: "Champs-Élysées", place: "champs" },
-      { time: "16:30", title: "Arc de Triomphe rooftop – sunset", place: "arc", doc: "arc" },
-      { time: "18:30", title: "Dinner (halal)", note: "Bistro Bagdad or Mayfair Garden" },
+      { time: "09:50", title: "Leave for the Louvre", place: "louvre", note: "Metro line 8 → line 1, or Uber Van" },
+      { time: "10:15", title: "Louvre security (Pyramid)", place: "louvre" },
+      { time: "10:30", title: "Louvre", place: "louvre", doc: "louvre", guide: "louvre", note: "Be on time for entry (late = normal queue) · stay as long as you like · aim to leave ~13:00–13:30" },
+      { time: "13:30", title: "Lunch", meal: "louvreLunch" },
+      { time: "14:30", title: "Tuileries Garden → Concorde", place: "tuileries" },
+      { time: "15:15", title: "Champs-Élysées", place: "champs" },
+      { time: "16:30", title: "Arc de Triomphe rooftop – sunset", place: "arc", doc: "arc", note: "Sunset ≈16:54" },
+      { time: "18:30", title: "Dinner", meal: "champsDinner" },
     ],
   },
   {
@@ -105,10 +156,11 @@ const DAYS = [
     items: [
       { time: "09:30", title: "Montmartre funicular", place: "montmartre" },
       { time: "10:00", title: "Sacré-Cœur & Montmartre streets", place: "sacrecoeur" },
-      { time: "12:30", title: "Lunch" },
+      { time: "12:30", title: "Lunch", meal: "montmartreLunch" },
       { time: "14:00", title: "Printemps / Galeries Lafayette + rooftop", place: "lafayette", note: "Détaxe: bring passport, ask for the tax-free form over ~€100" },
       { time: "16:30", title: "Jade Genin chocolate", place: "jadegenin" },
       { time: "17:30", title: "Home with shopping bags", place: "home", note: "Metro 8 Opéra → École Militaire, or Uber Van" },
+      { time: "19:00", title: "Dinner", meal: "homeDinner" },
     ],
   },
   {
@@ -117,7 +169,7 @@ const DAYS = [
     items: [
       { time: "09:30", title: "Check out · leave bags", place: "home", doc: "hotel", note: "Check-out by 11:00" },
       { time: "10:00", title: "Notre-Dame", place: "notredame", doc: "notredame", note: "Free time slot opens ~72 h before" },
-      { time: "12:00", title: "Lunch in Saint-Germain", place: "poilane" },
+      { time: "12:00", title: "Lunch", meal: "saintGermainLunch" },
       { time: "13:15", title: "Patrick Roger chocolate", place: "patrickroger" },
       { time: "13:45", title: "Luxembourg Gardens", place: "luxembourg" },
       { time: "16:00", title: "Collect bags", place: "home" },
@@ -129,7 +181,7 @@ const DAYS = [
 
 const CHECKLIST_DEFAULT = [
   "Book Eiffel Tower summit – Wed 16, 13:30 (ticket.toureiffel.paris)",
-  "Book Louvre – Thu 17, 09:00, all 5 (ticketlouvre.fr)",
+  "Book Louvre – Thu 17, 10:30, all 5 (ticketlouvre.fr)",
   "Book Arc de Triomphe rooftop – Thu 17, ~16:30",
   "Reserve Notre-Dame slot (~72 h before Sat 19)",
   "Install Orange eSIM at home, turn off home roaming",
@@ -140,13 +192,6 @@ const CHECKLIST_DEFAULT = [
   "Cash: a little € for kiosks",
 ];
 
-const FOOD = [
-  { name: "Melby", note: "AVS-certified halal smash burgers · tiny, go at opening", place: "melby" },
-  { name: "Snack&Rush", note: "Halal burgers by the tower · counter service", q: "Snack&Rush, 4 Rue Desaix, 75015 Paris" },
-  { name: "BCBG Gourmet Tour Eiffel", note: "Halal burgers, kids' menus · check the certificate at the door", q: "BCBG Gourmet, 96 Boulevard de Grenelle, Paris" },
-  { name: "Marie-Anne Cantin", note: "Cheese shop 2 min from the apartment", place: "cantin" },
-  { name: "Franprix rue Cler", note: "Everyday supermarket", place: "franprix" },
-];
 
 const PHRASES = [
   ["Bonjour", "bon-ZHOOR", "Hello (always say it first!)"],

@@ -177,6 +177,12 @@ function itemState(day, item, idx, now) {
   return firstFuture === idx ? "next" : "";
 }
 
+function guideHTML(g) {
+  return `<details class="meal"><summary>🧭 ${esc(g.title)}</summary>
+    <ol class="guide">${g.steps.map(([t, n]) => `<li><b>${esc(t)}</b><div class="muted small">${esc(n)}</div></li>`).join("")}</ol>
+    ${g.tips ? `<ul class="guide-tips">${g.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</details>`;
+}
+
 function mealHTML(opts) {
   return `<details class="meal"><summary>🍽️ Suggestions (${opts.length})</summary>${opts.map((o) => `
     <div class="meal-opt"><div><b>${esc(o.name)}</b><div class="muted small">${esc(o.note)}</div></div>
@@ -197,6 +203,7 @@ function timelineHTML(day, now) {
         <div class="tl-title">${esc(it.title)}</div>
         ${it.note ? `<div class="tl-note">${esc(it.note)}</div>` : ""}
         ${actions ? `<div class="tl-actions">${actions}</div>` : ""}
+        ${it.guide && typeof GUIDES !== "undefined" && GUIDES[it.guide] ? guideHTML(GUIDES[it.guide]) : ""}
         ${it.meal && MEALS[it.meal] ? mealHTML(MEALS[it.meal]) : ""}
       </div></li>`;
   }).join("")}</ul>`;
