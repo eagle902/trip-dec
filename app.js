@@ -177,6 +177,13 @@ function itemState(day, item, idx, now) {
   return firstFuture === idx ? "next" : "";
 }
 
+function mealHTML(opts) {
+  return `<details class="meal"><summary>🍽️ Suggestions (${opts.length})</summary>${opts.map((o) => `
+    <div class="meal-opt"><div><b>${esc(o.name)}</b><div class="muted small">${esc(o.note)}</div></div>
+    <a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(o.q)}">📍</a></div>`).join("")}
+    <div class="muted small">Halal: look for an AVS / Achahada certificate at the door.</div></details>`;
+}
+
 function timelineHTML(day, now) {
   return `<ul class="timeline">${day.items.map((it, i) => {
     const st = itemState(day, it, i, now);
@@ -190,6 +197,7 @@ function timelineHTML(day, now) {
         <div class="tl-title">${esc(it.title)}</div>
         ${it.note ? `<div class="tl-note">${esc(it.note)}</div>` : ""}
         ${actions ? `<div class="tl-actions">${actions}</div>` : ""}
+        ${it.meal && MEALS[it.meal] ? mealHTML(MEALS[it.meal]) : ""}
       </div></li>`;
   }).join("")}</ul>`;
 }
@@ -279,7 +287,7 @@ async function renderDocs() {
     }
   } catch {}
   view.innerHTML = `
-    <div class="spread"><h1>Documents</h1><div class="row"><label class="btn ghost" style="margin:0;color:inherit">📦 Bulk import<input type="file" id="bulk-file" accept=".zip,application/zip,application/pdf,image/*" multiple hidden></label><button class="btn gold" id="add-btn">＋ Add</button></div></div>
+    <h1>Documents</h1><div class="row" style="margin-bottom:8px"><button class="btn gold" id="add-btn">＋ Add</button><label class="btn ghost" style="margin:0;color:inherit">📦 Bulk import<input type="file" id="bulk-file" accept=".zip,application/zip,application/pdf,image/*" multiple hidden></label></div>
     <p class="muted small">Stored only on this phone (offline). Never uploaded – the GitHub page has no access to them. ${est}</p>
     ${groups.length ? groups.map((g) => `
       <h2>${g.c.icon} ${esc(g.c.label)}</h2>
@@ -290,6 +298,7 @@ async function renderDocs() {
             <div class="doc-name">${esc(d.label || d.name)}</div>
             <div class="muted small">${esc(d.name)} · ${(d.size / 1024).toFixed(0)} KB</div>
           </div>
+          <button class="btn small ghost" data-share="${d.id}" aria-label="Share">📤</button>
           <button class="btn small ghost" data-del="${d.id}" aria-label="Delete">🗑️</button>
         </div>`).join("")}`).join("")
     : `<div class="card empty">No documents yet.<br><b>📦 Bulk import</b> a .zip prepared on your laptop (one folder per category: visa, passport, flight, hotel, eiffel, cruise, louvre, arc, notredame, insurance, esim) – or tap <b>＋ Add</b> for single files.</div>`}
@@ -442,6 +451,22 @@ function loadPdfJs() {
   return pdfjsReady;
 }
 
+async function shareDoc(dOrId) {
+  const d = typeof dOrId === "string" ? (DOCS.find((x) => x.id === dOrId) || (await DB.get(dOrId))) : dOrId;
+  if (!d) return;
+  const file = new File([d.blob], d.name, { type: d.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: d.label || d.name }); }
+    catch (e) { if (e.name !== "AbortError") toast("Couldn't share: " + e.message); }
+    return;
+  }
+  // Fallback (desktop browsers etc.): save the file so it can be sent from there.
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(d.blob); a.download = d.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast("Sharing not supported here – file saved instead");
+}
+
 async function openDoc(id) {
   const d = DOCS.find((x) => x.id === id) || (await DB.get(id));
   if (!d) return;
@@ -450,9 +475,8 @@ async function openDoc(id) {
   $("#viewer-title").textContent = d.label || d.name;
   body.innerHTML = '<p class="muted">Loading…</p>';
   const shareBtn = $("#viewer-share");
-  const file = new File([d.blob], d.name, { type: d.type });
-  shareBtn.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
-  shareBtn.onclick = () => navigator.share({ files: [file], title: d.name }).catch(() => {});
+  shareBtn.hidden = false;
+  shareBtn.onclick = () => shareDoc(d);
   dlg.showModal();
   if (d.type.startsWith("image/")) {
     const url = URL.createObjectURL(d.blob);
@@ -594,11 +618,6 @@ async function renderMore() {
       <div class="muted small">Pharmacies: green cross sign. Lost passport → police report (commissariat), then the embassy.</div>
     </div>
 
-    <h2>🍽️ Food</h2>
-    <div class="card">${FOOD.map((f) => `<div style="padding:6px 0;border-bottom:1px dashed var(--line)"><b>${esc(f.name)}</b><div class="muted small">${esc(f.note)}</div>
-      <div class="tl-actions">${f.place ? mapLinks(f.place) : `<a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(f.q)}">📍 Map</a>`}</div></div>`).join("")}
-      <div class="muted small" style="margin-top:6px">Halal check: look for an AVS / Achahada certificate at the door.</div></div>
-
     <h2>🚇 Getting around</h2>
     <div class="card small">
       <p><b>Navigo Easy</b> – €2 card per person at any metro machine, no ID. Load a number of tickets (metro ~€2.55, bus ~€2.05; reduced fare ages 4–9). Adult and child tickets can't share a card.</p>
@@ -675,6 +694,8 @@ view.addEventListener("click", async (e) => {
   const open = e.target.closest("[data-open]");
   const openCatBtn = e.target.closest("[data-open-cat]");
   const del = e.target.closest("[data-del]");
+  const share = e.target.closest("[data-share]");
+  if (share) return shareDoc(share.dataset.share);
   if (open) openDoc(open.dataset.open);
   else if (openCatBtn) openCat(openCatBtn.dataset.openCat);
   else if (del) {
