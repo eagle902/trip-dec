@@ -302,36 +302,78 @@ async function renderDocs() {
     }
   } catch {}
   view.innerHTML = `
-    <h1>Documents</h1><div class="row" style="margin-bottom:8px"><button class="btn gold" id="add-btn">＋ Add</button><label class="btn ghost" style="margin:0;color:inherit">📦 Bulk import<input type="file" id="bulk-file" accept=".zip,application/zip,application/pdf,image/*" multiple hidden></label></div>
+    <h1>Documents</h1><div class="row" style="margin-bottom:8px">${SEL.on ? "" : `<button class="btn gold" id="add-btn">＋ Add</button><label class="btn ghost" style="margin:0;color:inherit">📦 Bulk import<input type="file" id="bulk-file" accept=".zip,application/zip,application/pdf,image/*" multiple hidden></label>`}${DOCS.length ? `<button class="btn ghost" id="sel-btn">${SEL.on ? "✕ Done" : "☑️ Select"}</button>` : ""}</div>
     <p class="muted small">Stored only on this phone (offline). Never uploaded – the GitHub page has no access to them. ${est}</p>
     ${groups.length ? groups.map((g) => `
-      <h2>${g.c.icon} ${esc(g.c.label)}</h2>
+      <div class="spread"><h2>${g.c.icon} ${esc(g.c.label)}</h2>${SEL.on ? `<button class="btn small ghost" data-selcat="${g.c.id}">${g.list.every((d) => SEL.ids.has(d.id)) ? "Clear" : "All"}</button>` : ""}</div>
       ${g.list.map((d) => `
-        <div class="card doc">
+        <div class="card doc ${SEL.on ? "selectable" : ""} ${SEL.ids.has(d.id) ? "picked" : ""}" ${SEL.on ? `data-pick="${d.id}"` : ""}>
+          ${SEL.on ? `<input type="checkbox" class="pick" ${SEL.ids.has(d.id) ? "checked" : ""} tabindex="-1" aria-label="Select">` : ""}
           <div class="doc-thumb" data-open="${d.id}">${d.type.startsWith("image/") ? `<img alt="" data-thumb="${d.id}">` : "📄"}</div>
           <div class="doc-main" data-open="${d.id}">
             <div class="doc-name">${esc(d.label || d.name)}</div>
             <div class="muted small">${esc(d.name)} · ${(d.size / 1024).toFixed(0)} KB</div>
           </div>
-          <button class="btn small ghost" data-share="${d.id}" aria-label="Share">📤</button>
-          <button class="btn small ghost" data-del="${d.id}" aria-label="Delete">🗑️</button>
+          ${SEL.on ? "" : `<button class="btn small ghost" data-share="${d.id}" aria-label="Share">📤</button>
+          <button class="btn small ghost" data-del="${d.id}" aria-label="Delete">🗑️</button>`}
         </div>`).join("")}`).join("")
     : `<div class="card empty">No documents yet.<br><b>📦 Bulk import</b> a .zip prepared on your laptop (one folder per category: visa, passport, flight, hotel, eiffel, cruise, louvre, arc, notredame, insurance, esim) – or tap <b>＋ Add</b> for single files.</div>`}
-    <h2>Backup</h2>
+    ${SEL.on ? "" : `<h2>Backup</h2>
     <div class="card">
       <p class="small muted">Export everything to one file (save it to your phone storage) – handy if you ever reinstall the browser.</p>
       <div class="row"><button class="btn ghost" id="export-btn">⬇️ Export backup</button>
       <label class="btn ghost" style="margin:0;color:inherit">⬆️ Import backup<input type="file" id="import-file" accept="application/json,.json" hidden></label></div>
-    </div>`;
+    </div>`}`;
+  renderSelBar();
   // thumbnails
   view.querySelectorAll("img[data-thumb]").forEach((img) => {
     const d = DOCS.find((x) => x.id === img.dataset.thumb);
     if (d) { img.src = URL.createObjectURL(d.blob); img.onload = () => URL.revokeObjectURL(img.src); }
   });
+  if ($("#sel-btn")) $("#sel-btn").onclick = () => { SEL.on = !SEL.on; SEL.ids.clear(); renderDocs(); };
+  if (SEL.on) return;
   $("#add-btn").onclick = openAddDoc;
   $("#bulk-file").onchange = (e) => bulkImport(e.target.files);
   $("#export-btn").onclick = exportBackup;
   $("#import-file").onchange = (e) => importBackup(e.target.files[0]);
+}
+
+/* ---------- Multi-select (Docs) ---------- */
+const SEL = { on: false, ids: new Set() };
+function renderSelBar() {
+  let bar = $("#selbar");
+  const show = SEL.on && (location.hash || "#today") === "#docs";
+  if (!show) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement("div"); bar.id = "selbar"; bar.className = "selbar"; document.body.appendChild(bar); }
+  const n = SEL.ids.size;
+  bar.innerHTML = `<span><b>${n}</b> selected</span>
+    <button class="btn small ghost" id="sel-all">${n === DOCS.length ? "None" : "All"}</button>
+    <button class="btn small gold" id="sel-share" ${n ? "" : "disabled"}>📤 Share</button>
+    <button class="btn small danger" id="sel-del" ${n ? "" : "disabled"}>🗑️</button>`;
+  $("#sel-all").onclick = () => { if (SEL.ids.size === DOCS.length) SEL.ids.clear(); else DOCS.forEach((d) => SEL.ids.add(d.id)); renderDocs(); };
+  $("#sel-share").onclick = () => shareMany([...SEL.ids]);
+  $("#sel-del").onclick = async () => {
+    const ids = [...SEL.ids];
+    if (!ids.length || !confirm(`Delete ${ids.length} document${ids.length > 1 ? "s" : ""} from this phone? This can't be undone (unless you have a backup).`)) return;
+    for (const id of ids) await DB.del(id);
+    SEL.ids.clear(); SEL.on = false; toast(`Deleted ${ids.length}`); route();
+  };
+}
+async function shareMany(ids) {
+  const docs = ids.map((id) => DOCS.find((d) => d.id === id)).filter(Boolean);
+  if (!docs.length) return;
+  const files = docs.map((d) => new File([d.blob], d.name, { type: d.type }));
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files, title: `${files.length} documents` }); }
+    catch (e) { if (e.name !== "AbortError") toast("Couldn't share: " + e.message, 3500); }
+    return;
+  }
+  // Fallback: save each file
+  docs.forEach((d, i) => setTimeout(() => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(d.blob); a.download = d.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, i * 300));
+  toast("Sharing several files isn't supported here – files saved instead", 3500);
 }
 
 function openAddDoc() {
@@ -624,6 +666,47 @@ async function renderMore() {
       <a class="btn small ghost" href="mailto:${TRIP.home.email}">✉️ Email</a>${mapLinks("home")}</div>
     </div>
 
+    <h2>🛒 Food shopping</h2>
+    <div class="card small">
+      <p><b>🧀 Halal check on cheese labels</b> (ingredients / "ingrédients"):</p>
+      <ul class="guide-tips" style="color:inherit;font-size:14px">
+        <li>✅ <b>coagulant microbien</b>, <b>enzyme coagulante d'origine microbienne</b>, <b>présure végétale</b> → microbial / vegetable</li>
+        <li>⚠️ <b>présure</b> alone → animal rennet</li>
+        <li>✅ Usually rennet-free: <b>mascarpone</b>, <b>brousse</b>, many <b>fromage frais</b> / <b>chèvre frais</b> (check the label)</li>
+        <li>Aged AOP cheeses (Comté, Beaufort, Roquefort, Cantal) are made with calf rennet</li>
+        <li>No need to ask: kosher shops (K Market, Kasher Shop – 16e/17e, closed Fri pm & Sat) or Turkish grocers (Faubourg-Saint-Denis) with a halal logo</li>
+      </ul>
+      <p><b>🍞 Wholegrain bread words</b></p>
+      <ul class="guide-tips" style="color:inherit;font-size:14px">
+        <li><b>Pain complet</b> = wholewheat · <b>pain intégral</b> = 100% whole grain</li>
+        <li><b>Pain de seigle</b> = rye (≥65% rye) – not "au seigle" (only 10%)</li>
+        <li>Higher flour "T" = more whole: T150 whole, T80 semi (Poilâne), T55/65 white</li>
+        <li>Say: <i>"Vous avez du pain complet au levain ? Tranché, s'il vous plaît."</i></li>
+      </ul>
+      <p><b>Shops near the apartment</b></p>
+      ${SHOPS.map((x) => `<div class="spread" style="padding:6px 0;border-bottom:1px dashed var(--line)"><div><b>${esc(x.name)}</b><div class="muted small">${esc(x.note)}</div></div><a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(x.q)}">📍</a></div>`).join("")}
+    </div>
+
+    <h2>🎁 Surprises & hidden gems</h2>
+    <div class="card small">
+      ${((x) => `${x.map((g) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(g.name)}</b><div class="muted small">${esc(g.note)}</div></div><a class="btn small ghost" style="flex:none" href="geo:0,0?q=${encodeURIComponent(g.q)}">📍</a></div>`).join("")}`)(GEMS)}
+      <p style="margin-top:10px"><b>☕ Hot chocolate for kids</b></p>
+      <ul class="guide-tips" style="color:inherit;font-size:14px">${COCOA_TIPS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+    </div>
+
+    <h2>🧴 Skincare (French pharmacy creams)</h2>
+    <div class="card small">
+      <p class="muted">La Roche-Posay, Avène, Bioderma, Nuxe, Caudalie – much cheaper than at home. Spend €100+ in one shop → ask for the <b>détaxe</b> form (bring passport).</p>
+      ${((x) => `${x.map((g) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(g.name)}</b><div class="muted small">${esc(g.note)}</div></div><a class="btn small ghost" style="flex:none" href="geo:0,0?q=${encodeURIComponent(g.q)}">📍</a></div>`).join("")}`)(SKINCARE)}
+    </div>
+
+    <h2>💊 Pharmacies & hospitals</h2>
+    <div class="card small">
+      <p class="muted">Pharmacy = green cross. Emergency: call <b>15</b> (medical) or <b>112</b>. Sunday / night pharmacy on duty: <b>monpharmacien-idf.fr</b> or call <b>3237</b>.</p>
+      ${HEALTH.map((x) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(x.name)}</b><div class="muted small">${esc(x.note)}</div></div>
+        <div class="row" style="flex:none;gap:6px">${x.tel ? `<a class="btn small ghost" href="tel:${x.tel}">📞</a>` : ""}<a class="btn small ghost" href="geo:0,0?q=${encodeURIComponent(x.q)}">📍</a></div></div>`).join("")}
+    </div>
+
     <h2>🆘 Emergency</h2>
     <div class="card">
       ${EMERGENCY.map((e) => `<div class="spread" style="padding:6px 0"><span>${esc(e.label)}</span><a class="btn small danger" href="tel:${e.number}">📞 ${e.number}</a></div>`).join("")}
@@ -635,15 +718,16 @@ async function renderMore() {
 
     <h2>🚇 Metro tickets</h2>
     <div class="card small">
-      <p><b>What to buy:</b> one <b>Navigo Easy</b> card per person (€2, no ID, no photo) – 5 cards. Adult and child tickets can't go on the same card. Paper tickets are being phased out, so you need a card (or iPhone).</p>
-      <table class="fare"><tr><th></th><th>Full</th><th>Child 4–9</th></tr>
-        <tr><td>Metro / RER / funicular</td><td>€2.55</td><td>€1.30</td></tr>
-        <tr><td>Bus / tram</td><td>€2.05</td><td>€1.05</td></tr></table>
-      <p>From 10 years old = full fare → <b>you two + the 12-year-old: full</b>; <b>9- and 5-year-old: child</b>. One metro ticket = one trip up to 2 h (metro changes included; metro → bus needs a second ticket). The <b>Montmartre funicular</b> takes a metro ticket.</p>
-      <p><b>When & where:</b> you can't pre-load physical cards online from abroad – buy them on <b>Wed 16 at the École Militaire station machine</b> (card payment, English menu) or the ticket desk, so you're ready for Thursday. Top up at any machine later.</p>
-      <p><b>How many:</b> start with <b>6 metro tickets per card</b> (Thu Louvre + Fri Montmartre/Opéra round trips) – top up if needed. Tap the card on the purple reader at the gate.</p>
+      <p><b>Rule:</b> every person needs their <b>own Navigo Easy card</b> (€2) and taps it at the gate – one card can't be used for two people. Each card is <b>loaded separately</b>, and a card holds either full-fare or child tickets, never both.</p>
+      <table class="fare"><tr><th>Card</th><th>Load</th><th>Cost</th></tr>
+        <tr><td>Dad · Mum · 12-yr-old (3 cards)</td><td>6 × full metro ticket</td><td>3 × (€2 + €15.30)</td></tr>
+        <tr><td>9-yr-old · 5-yr-old (2 cards)</td><td>6 × child metro ticket</td><td>2 × (€2 + €7.80)</td></tr>
+        <tr><td colspan="2"><b>Total for the family</b></td><td><b>≈ €71.50</b></td></tr></table>
+      <p>Metro ticket €2.55 full / €1.30 child (4–9). Bus/tram is a different ticket (€2.05 / €1.05) – only buy if you'll use buses. Funicular = metro ticket.</p>
+      <p><b>At the machine (École Militaire, Wed):</b> 1) choose English → 2) buy a Navigo Easy card (or get them at the ticket desk if staffed – easier for 5) → 3) put a card on the reader → <i>Load / Recharger</i> → <i>Ticket Métro-Train-RER</i> → full or <b>reduced</b> → quantity 6 → pay by card → 4) take the card off, <b>repeat for the next card</b>.</p>
+      <p><b>Tip:</b> mark the two child cards (sticker or marker) so they don't get mixed up, and keep the kids' passport photos in Docs in case an inspector asks about the child fare. Top up any card at any machine later.</p>
       <p><b>📱 Your Pixel (GrapheneOS):</b> phone tickets aren't supported on Pixel phones → use the cards.<br>
-      <b>📱 Wife's iPhone:</b> Wallet app → <b>＋</b> → Transit card → <b>Navigo</b> → buy tickets with Apple Pay. One iPhone = one traveller, so it's only for her own trips.</p>
+      <b>📱 Wife's iPhone:</b> Wallet → <b>＋</b> → Transit card → <b>Navigo</b> → buy with Apple Pay (her trips only) – then she doesn't need a plastic card.</p>
       <p><b>5 people + luggage</b> → <b>Uber Van</b> or <b>G7 Van</b>; normal taxis take 4. <b>Home stations:</b> École Militaire / La Tour-Maubourg (line 8).</p>
     </div>
 
@@ -721,9 +805,27 @@ async function route() {
   await fn(true);
   view.focus({ preventScroll: true });
 }
-window.addEventListener("hashchange", () => { window.scrollTo(0, 0); route(); });
+window.addEventListener("hashchange", () => { SEL.on = false; SEL.ids.clear(); renderSelBar(); window.scrollTo(0, 0); route(); });
 
 view.addEventListener("click", async (e) => {
+  const pick = SEL.on && e.target.closest("[data-pick]");
+  const selcat = e.target.closest("[data-selcat]");
+  if (selcat) {
+    const list = docsFor(selcat.dataset.selcat);
+    const all = list.every((d) => SEL.ids.has(d.id));
+    list.forEach((d) => (all ? SEL.ids.delete(d.id) : SEL.ids.add(d.id)));
+    return renderDocs();
+  }
+  if (pick) {
+    e.preventDefault();
+    const id = pick.dataset.pick;
+    SEL.ids.has(id) ? SEL.ids.delete(id) : SEL.ids.add(id);
+    pick.classList.toggle("picked", SEL.ids.has(id));
+    const cb = pick.querySelector(".pick"); if (cb) cb.checked = SEL.ids.has(id);
+    const h = [...view.querySelectorAll("[data-selcat]")];
+    h.forEach((b) => (b.textContent = docsFor(b.dataset.selcat).every((d) => SEL.ids.has(d.id)) ? "Clear" : "All"));
+    return renderSelBar();
+  }
   const open = e.target.closest("[data-open]");
   const openCatBtn = e.target.closest("[data-open-cat]");
   const del = e.target.closest("[data-del]");

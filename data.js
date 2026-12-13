@@ -78,7 +78,7 @@ const MEALS = {
     { name: "Franprix rue Cler", note: "Supermarket: smoked salmon, wholewheat bread, cheese", q: "Franprix, 27 Rue Cler, Paris" },
   ],
   louvreLunch: [
-    { name: "Angelina", note: "Famous hot chocolate & pastries (sweet, no meat) · one cup for two kids", q: "Angelina, 226 Rue de Rivoli, Paris" },
+    { name: "Angelina", note: "Famous pastries (Mont-Blanc) · their hot chocolate is very thick & dark – adults try it, kids: share one or order a milder drink (see More → Surprises)", q: "Angelina, 226 Rue de Rivoli, Paris" },
     { name: "Bakery \"formule\"", note: "Sandwich + drink + dessert ~€8–12 · ask for saumon fumé or fromage", q: "boulangerie near Musée du Louvre, Paris" },
   ],
   champsDinner: [
@@ -129,7 +129,7 @@ const DAYS = [
       { time: "13:00", title: "Eiffel Tower security line", place: "eiffel" },
       { time: "13:30", title: "Eiffel Tower – summit by lift", place: "eiffel", doc: "eiffel", note: "If the top queue is > 20 min, stay on the 2nd floor" },
       { time: "15:30", title: "Head down · buy cruise tickets on phone", place: "eiffel", note: "Bateaux Parisiens, 3 adults + 2 children (4–11), crêpe option for kids" },
-      { time: "16:00", title: "Seine cruise – sunset", place: "bateaux", doc: "cruise", note: "Pontoon no. 3 · next departure (~every 30–40 min) · sunset ≈16:55" },
+      { time: "16:00", title: "Seine cruise – Bateaux Parisiens", place: "bateaux", doc: "cruise", note: "Pontoon no. 3 · ticket valid any departure that day · next boat (~every 30–40 min) · sunset ≈16:55" },
       { time: "17:15", title: "Crêpes at the pier kiosk", place: "bateaux" },
       { time: "18:00", title: "Eiffel sparkle from Trocadéro", place: "trocadero", note: "Sparkles 5 min on the hour" },
       { time: "18:30", title: "Uber Van home", place: "home" },
@@ -140,13 +140,13 @@ const DAYS = [
     date: "2026-12-17",
     title: "Louvre & Champs-Élysées",
     items: [
-      { time: "09:50", title: "Leave for the Louvre", place: "louvre", note: "Metro line 8 → line 1, or Uber Van" },
-      { time: "10:15", title: "Louvre security (Pyramid)", place: "louvre" },
-      { time: "10:30", title: "Louvre", place: "louvre", doc: "louvre", guide: "louvre", note: "Be on time for entry (late = normal queue) · stay as long as you like · aim to leave ~13:00–13:30" },
-      { time: "13:30", title: "Lunch", meal: "louvreLunch" },
-      { time: "14:30", title: "Tuileries Garden → Concorde", place: "tuileries" },
-      { time: "15:15", title: "Champs-Élysées", place: "champs" },
-      { time: "16:30", title: "Arc de Triomphe rooftop – sunset", place: "arc", doc: "arc", note: "Sunset ≈16:54 · lift closed for works – stairs only (~280 steps) · under-18s free" },
+      { time: "09:15", title: "Leave for the Louvre", place: "louvre", note: "Metro line 8 → line 1, or Uber Van" },
+      { time: "09:45", title: "Louvre security (Pyramid)", place: "louvre" },
+      { time: "10:00", title: "Louvre (booked)", place: "louvre", doc: "louvre", guide: "louvre", note: "Be on time for entry (late = normal queue) · stay as long as you like · aim to leave ~12:30–13:00" },
+      { time: "13:00", title: "Lunch", meal: "louvreLunch" },
+      { time: "14:00", title: "Tuileries Garden → Concorde", place: "tuileries" },
+      { time: "15:00", title: "Champs-Élysées", place: "champs" },
+      { time: "16:30", title: "Arc de Triomphe rooftop – optional", place: "arc", doc: "arc", note: "Decide on the day · lift closed for works – stairs only (~280 steps), hard for the 5-year-old · under-18s free, adults €16 · otherwise just see it from the Champs-Élysées at sunset ≈16:54" },
       { time: "18:30", title: "Dinner", meal: "champsDinner" },
     ],
   },
@@ -178,7 +178,7 @@ const DAYS = [
     },
     items: [
       { time: "09:30", title: "Check out · leave bags", place: "home", doc: "hotel", note: "Check-out by 11:00" },
-      { time: "10:00", title: "Notre-Dame", place: "notredame", doc: "notredame", note: "Free time slot opens ~72 h before" },
+      { time: "10:00", title: "Notre-Dame", place: "notredame", doc: "notredame", note: "Free · booking opens 1–2 days before (max 4 per booking → make 2) · resa.notredamedeparis.fr" },
       { time: "12:00", title: "Lunch", meal: "saintGermainLunch" },
       { time: "13:15", title: "Patrick Roger chocolate", place: "patrickroger" },
       { time: "13:45", title: "Luxembourg Gardens", place: "luxembourg" },
@@ -191,9 +191,9 @@ const DAYS = [
 
 const CHECKLIST_DEFAULT = [
   "Book Eiffel Tower summit – Wed 16, 13:30 (ticket.toureiffel.paris)",
-  "Book Louvre – Thu 17, 10:30, all 5 (ticketlouvre.fr)",
-  "Book Arc de Triomphe rooftop – Thu 17, ~16:30",
-  "Reserve Notre-Dame slot (~72 h before Sat 19)",
+  "Book Louvre – Thu 17, 10:00, all 5 (ticketlouvre.fr) ✔",
+  "Arc de Triomphe – optional, decide on the day (stairs only)",
+  "Notre-Dame: book Thu 17 eve / Fri 18 morning – 2 bookings (max 4 each), resa.notredamedeparis.fr",
   "Install Orange eSIM at home, turn off home roaming",
   "2–3 plug adapters (UK Type G → EU Type E/F)",
   "Photos of passports & visas in this app",
@@ -244,4 +244,45 @@ const APPS = [
   { name: "Organic Maps", why: "Offline map – download Paris before you fly · opens the 📍 Map buttons (also on F-Droid). iPhone: Apple Maps is fine", q: "Organic Maps" },
   { name: "Google Translate", why: "Download French for offline · point the camera at menus & signs", q: "Google Translate" },
   { name: "Orange Travel", why: "Manage your eSIM & data balance", q: "Orange Travel" },
+];
+
+// Shopping near the apartment
+const SHOPS = [
+  { name: "Franprix – 27 rue Cler", note: "Supermarket · 2 min · closed Monday, Tue–Fri ~8:30–21:00", q: "Franprix, 27 Rue Cler, 75007 Paris" },
+  { name: "Franprix – 11 rue du Champ de Mars", note: "Supermarket · next to the cheese shop", q: "Franprix, 11 Rue du Champ de Mars, 75007 Paris" },
+  { name: "Monop' – 102 rue Saint-Dominique", note: "Small Monoprix · cheap chocolate gifts", q: "Monop', 102 Rue Saint-Dominique, 75007 Paris" },
+  { name: "Poilâne – 49 bd de Grenelle", note: "Famous sourdough · Tue–Sun 7:15–20:00, closed Mon", q: "Poilâne, 49 Boulevard de Grenelle, 75015 Paris" },
+  { name: "Mère de Famille + Stohrer – 35 rue Cler", note: "Chocolate (since 1761) & pastries: mille-feuille, éclairs", q: "À la Mère de Famille, 35 Rue Cler, 75007 Paris" },
+];
+
+// Health – pharmacies & hospitals (in an emergency call 15 or 112 first)
+const HEALTH = [
+  { name: "Pharmacie Cotinat", note: "151 rue de Grenelle · 3 min · Mon–Fri 8:30–19:30, Sat 9–19:30", tel: "+33142730025", q: "Pharmacie Cotinat, 151 Rue de Grenelle, 75007 Paris" },
+  { name: "Pharmacie Guillaume Hsu", note: "23 av. de La Motte-Picquet · 4 min · Mon–Fri 8:30–20, Sat 9–20", tel: "+33147054061", q: "Pharmacie Guillaume Hsu, 23 Avenue de la Motte-Picquet, 75007 Paris" },
+  { name: "Pharmacie Saint Dominique", note: "88 rue Saint-Dominique · 4 min · Mon–Sat 9–21 (latest nearby)", tel: "+33147055854", q: "Pharmacie Saint Dominique, 88 Rue Saint-Dominique, 75007 Paris" },
+  { name: "Pharmacie Anglaise (Champs-Élysées)", note: "62 av. des Champs-Élysées · open every day 9:00–midnight", tel: "+33143592252", q: "Pharmacie Anglaise, 62 Avenue des Champs-Élysées, 75008 Paris" },
+  { name: "🧒 Hôpital Necker – Enfants malades", note: "Children's hospital · 24 h paediatric emergency · 149 rue de Sèvres (15e) · ~10 min by car", tel: "+33144494000", q: "Hôpital Necker-Enfants malades, 149 Rue de Sèvres, 75015 Paris" },
+  { name: "Urgencemed (inside Necker)", note: "Walk-in clinic, adults & children, no appointment · daily 9:00–22:00 · stitches, casts, GP", tel: "+33155730008", q: "Urgencemed Paris 15 Necker, 149 Rue de Sèvres, 75015 Paris" },
+  { name: "Hôpital Européen Georges-Pompidou", note: "Large adult hospital with 24 h emergency · 20 rue Leblanc (15e)", tel: "", q: "Hôpital Européen Georges-Pompidou, 20 Rue Leblanc, 75015 Paris" },
+];
+
+// Surprises & hidden gems (free or cheap, close to the plan)
+const GEMS = [
+  { name: "Maison Deyrolle", note: "Free cabinet of curiosities since 1831 – giant bear, lion, butterflies upstairs · 46 rue du Bac (7e), 15–20 min · Tue–Sat 10–19, Mon 10–13 & 14–19", q: "Deyrolle, 46 Rue du Bac, 75007 Paris" },
+  { name: "Odette – choux with a view", note: "Cream puffs ~€2 each · sit upstairs for the view of Notre-Dame (Sat) · oldest tree in Paris in the little park next door", q: "Odette, 77 Rue Galande, 75005 Paris" },
+  { name: "Passage Jouffroy", note: "19th-century covered arcade – Pain d'épices toy & dollhouse shop · near Galeries Lafayette (Fri)", q: "Passage Jouffroy, 75009 Paris" },
+  { name: "Historic Mère de Famille", note: "Oldest chocolate shop in Paris (1761), listed monument · 35 rue du Faubourg-Montmartre (Fri)", q: "À la Mère de Famille, 35 Rue du Faubourg Montmartre, 75009 Paris" },
+  { name: "Christmas windows", note: "Animated windows at Galeries Lafayette & Printemps – free, kids love them (Fri)", q: "Galeries Lafayette Haussmann, Paris" },
+];
+const SKINCARE = [
+  { name: "Pharmacie Monge – Eiffel Commerce", note: "Big discount pharmacy · 13–17 rue du Commerce (15e), ~10–15 min walk · tax-free over €100 (passport)", q: "Pharmacie Monge, 13 Rue du Commerce, 75015 Paris" },
+  { name: "Pharmacie Monge – Place Monge", note: "Main shop · 1 Place Monge (5e) · Mon–Sat 8–20, Sun 8–19 · fits the Saturday Islamic-Paris option", q: "Pharmacie Monge, 1 Place Monge, 75005 Paris" },
+  { name: "Citypharma", note: "Cheapest in Paris, very crowded – go with a list · 26 rue du Four (6e), bus 87 from the 7e", q: "Citypharma, 26 Rue du Four, 75006 Paris" },
+];
+const COCOA_TIPS = [
+  "Angelina / \"chocolat africain\" = very thick & dark – many kids find it too strong",
+  "Milder: \"un chocolat chaud au lait, pas trop fort\" (milk hot chocolate, not too strong)",
+  "\"Chocolat viennois\" = hot chocolate with whipped cream – sweeter, kids love it",
+  "Ordinary cafés make a light, milky hot chocolate – usually the kids' favourite",
+  "Chocolate shops: kids usually prefer \"chocolat au lait\" (milk) over \"noir\" (dark); pralines & caramels are safe bets",
 ];
