@@ -202,7 +202,8 @@ function timelineHTML(day, now) {
     const st = itemState(day, it, i, now);
     const docBtn = it.doc && docsFor(it.doc).length
       ? `<button class="btn small gold" data-open-cat="${it.doc}">${catOf(it.doc).icon} Show ${esc(catOf(it.doc).label)}</button>` : "";
-    const actions = [docBtn, it.place ? mapLinks(it.place) : ""].join("");
+    const linkBtn = it.link ? `<a class="btn small ghost" href="${esc(it.link.url)}" target="_blank" rel="noopener">🔗 ${esc(it.link.label)}</a>` : "";
+    const actions = [docBtn, linkBtn, it.place ? mapLinks(it.place) : ""].join("");
     return `<li class="tl-item ${st}">
       <div class="tl-time">${it.time}</div>
       <div>
@@ -692,6 +693,17 @@ async function renderMore() {
       ${((x) => `${x.map((g) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(g.name)}</b><div class="muted small">${esc(g.note)}</div></div><a class="btn small ghost" style="flex:none" href="geo:0,0?q=${encodeURIComponent(g.q)}">📍</a></div>`).join("")}`)(GEMS)}
       <p style="margin-top:10px"><b>☕ Hot chocolate for kids</b></p>
       <ul class="guide-tips" style="color:inherit;font-size:14px">${COCOA_TIPS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+    </div>
+
+    <h2>🧸 Toy shops</h2>
+    <div class="card small">${TOYS.map((g) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(g.name)}</b><div class="muted small">${esc(g.note)}</div></div><a class="btn small ghost" style="flex:none" href="geo:0,0?q=${encodeURIComponent(g.q)}">📍</a></div>`).join("")}</div>
+
+    <div class="card small"><b>🧱 Lego-like / German & French brands</b><ul style="margin:6px 0 0;padding-left:18px">${TOY_TIPS.map((t)=>`<li>${esc(t)}</li>`).join("")}</ul></div>
+
+    <h2>🎁 Souvenirs</h2>
+    <div class="card small">${SOUVENIRS.map((g) => `<div class="spread" style="padding:7px 0;border-bottom:1px dashed var(--line);align-items:flex-start"><div><b>${esc(g.name)}</b><div class="muted small">${esc(g.note)}</div></div>${g.q ? `<a class="btn small ghost" style="flex:none" href="geo:0,0?q=${encodeURIComponent(g.q)}">📍</a>` : ""}</div>`).join("")}
+      <b style="display:block;margin-top:10px">Fair prices</b>
+      <table style="width:100%;margin-top:4px">${SOUVENIR_PRICES.map(([k,v])=>`<tr><td>${esc(k)}</td><td style="text-align:right">${esc(v)}</td></tr>`).join("")}</table>
     </div>
 
     <h2>🧴 Skincare (French pharmacy creams)</h2>

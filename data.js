@@ -122,14 +122,14 @@ const DAYS = [
     title: "Eiffel day",
     items: [
       { time: "07:00", title: "Land at CDG", place: "cdg", doc: "flight", note: "Uber Van / G7 Van for 5 + luggage" },
-      { time: "09:30", title: "Drop bags at the apartment", place: "home", doc: "hotel" },
+      { time: "09:30", title: "Drop bags at the apartment", place: "home", doc: "hotel", note: "If no room for bags/laptop: Bounce \"Near Rue Cler\", 38 av. Bosquet (4 min, opens 10:00) – book & pay in app, laptop in padded sleeve", link: { label: "Bounce", url: "https://bounce.com/stores/paris/ZJJv5p" } },
       { time: "10:00", title: "Rue Cler + 5 Navigo Easy cards", place: "ecoleMil", note: "Machine at École Militaire: €2 card each, load metro tickets (kids 4–9 reduced)" },
       { time: "11:15", title: "Lunch", meal: "eiffelLunch" },
       { time: "12:00", title: "Hotel", place: "home" },
       { time: "13:00", title: "Eiffel Tower security line", place: "eiffel" },
       { time: "13:30", title: "Eiffel Tower – summit by lift", place: "eiffel", doc: "eiffel", note: "If the top queue is > 20 min, stay on the 2nd floor" },
-      { time: "15:30", title: "Head down · buy cruise tickets on phone", place: "eiffel", note: "Bateaux Parisiens, 3 adults + 2 children (4–11), crêpe option for kids" },
-      { time: "16:00", title: "Seine cruise – Bateaux Parisiens", place: "bateaux", doc: "cruise", note: "Pontoon no. 3 · ticket valid any departure that day · next boat (~every 30–40 min) · sunset ≈16:55" },
+      { time: "15:30", title: "Head down · buy cruise tickets on phone", place: "eiffel", note: "Bateaux Parisiens, 3 adults + 2 children (4–11), crêpe option for kids", link: { label: "Buy cruise", url: "https://www.bateauxparisiens.com/" } },
+      { time: "16:00", title: "Seine cruise – Bateaux Parisiens", place: "bateaux", doc: "cruise", note: "Pontoon no. 3 · ticket valid any departure that day · next boat (~every 30–40 min) · sunset ≈16:55", link: { label: "Bateaux Parisiens", url: "https://www.bateauxparisiens.com/" } },
       { time: "17:15", title: "Crêpes at the pier kiosk", place: "bateaux" },
       { time: "18:00", title: "Eiffel sparkle from Trocadéro", place: "trocadero", note: "Sparkles 5 min on the hour" },
       { time: "18:30", title: "Uber Van home", place: "home" },
@@ -268,7 +268,7 @@ const HEALTH = [
 
 // Surprises & hidden gems (free or cheap, close to the plan)
 const GEMS = [
-  { name: "Maison Deyrolle", note: "Free cabinet of curiosities since 1831 – giant bear, lion, butterflies upstairs · 46 rue du Bac (7e), 15–20 min · Tue–Sat 10–19, Mon 10–13 & 14–19", q: "Deyrolle, 46 Rue du Bac, 75007 Paris" },
+  { name: "Maison Deyrolle", note: "FREE · kids love it – real stuffed bear, lion, zebra, butterflies upstairs (look, don't touch; tell little ones it's an animal museum) · 46 rue du Bac (7e), 15–20 min · Tue–Sat 10–19, Mon 10–13 & 14–19", q: "Deyrolle, 46 Rue du Bac, 75007 Paris" },
   { name: "Odette – choux with a view", note: "Cream puffs ~€2 each · sit upstairs for the view of Notre-Dame (Sat) · oldest tree in Paris in the little park next door", q: "Odette, 77 Rue Galande, 75005 Paris" },
   { name: "Passage Jouffroy", note: "19th-century covered arcade – Pain d'épices toy & dollhouse shop · near Galeries Lafayette (Fri)", q: "Passage Jouffroy, 75009 Paris" },
   { name: "Historic Mère de Famille", note: "Oldest chocolate shop in Paris (1761), listed monument · 35 rue du Faubourg-Montmartre (Fri)", q: "À la Mère de Famille, 35 Rue du Faubourg Montmartre, 75009 Paris" },
@@ -285,4 +285,40 @@ const COCOA_TIPS = [
   "\"Chocolat viennois\" = hot chocolate with whipped cream – sweeter, kids love it",
   "Ordinary cafés make a light, milky hot chocolate – usually the kids' favourite",
   "Chocolate shops: kids usually prefer \"chocolat au lait\" (milk) over \"noir\" (dark); pralines & caramels are safe bets",
+];
+
+// Toy shops (Friday is the easy day: all near Galeries Lafayette / Grands Boulevards)
+const TOYS = [
+  { name: "Pain d'épices – Passage Jouffroy", note: "Old-fashioned toys, dollhouses & miniatures on 2 floors · in a 19th-century covered arcade · Fri", q: "Pain d'épices, 33 Passage Jouffroy, 75009 Paris" },
+  { name: "Passage des Princes – Village JouéClub", note: "Largest toy store in Paris: Playmobil, Lego, everything · 5 bd des Italiens · 10 min from Galeries Lafayette · Fri", q: "Passage des Princes, 5 Boulevard des Italiens, 75002 Paris" },
+  { name: "Galeries Lafayette & Printemps", note: "Big Christmas toy floors + animated windows · Fri", q: "Galeries Lafayette Haussmann, Paris" },
+  { name: "Clair de Rêve – Île Saint-Louis", note: "Only-in-Paris: string puppets, automata & music boxes in a 17th-c. building · 35 rue Saint-Louis-en-l'Île · 10 min walk from Notre-Dame → Sat", q: "Clair de Rêve, 35 Rue Saint-Louis en l'Île, 75004 Paris" },
+  { name: "Si Tu Veux – Galerie Vivienne", note: "Small vintage-style shop, wooden & Montessori toys, French brands · covered arcade near Palais-Royal", q: "Si Tu Veux, Galerie Vivienne, 75002 Paris" },
+  { name: "Mayette Magie Moderne", note: "Historic magic-trick shop – great for the 9 & 12-year-olds · Latin Quarter, 10 min from Notre-Dame → Sat", q: "Mayette Magie Moderne, Paris" },
+  { name: "Au Nain Bleu", note: "Historic premium toy shop since 1836 – teddies, wooden toys · 8e, out of the way", q: "Au Nain Bleu, Paris" },
+];
+
+// German-style construction & French-only brands
+const TOY_TIPS = [
+  "Playmobil (German) – JouéClub Village & Galeries Lafayette toy floor. Same price as anywhere in Europe, nothing Paris-only.",
+  "Fischertechnik (German engineering kits, motors/pneumatics, 7+) – rarely in Paris shops; cheaper to order online at home.",
+  "Lego Store – Les Halles (1 passage de la Canopée), Paris-exclusive minifigures/keyrings sometimes.",
+  "Buy-in-France brands (cheaper here): Djeco (art & games), Janod & Vilac (wooden), Moulin Roty (soft toys), Smoby.",
+];
+// Souvenirs – typical prices so you don't overpay
+const SOUVENIRS = [
+  { name: "Monnaie de Paris medal machine", note: "Gold-coloured Eiffel Tower coin, €3.50 – machines ON the tower (each floor/summit has its own design) → Wed. Bring coins/card", q: "" },
+  { name: "Paris La Boutique – Hôtel de Ville", note: "City of Paris official shop: nicer made-in-Paris gifts · 29 rue de Rivoli, 10 min from Notre-Dame → Sat", q: "Paris Rendez-Vous, 29 Rue de Rivoli, 75004 Paris" },
+  { name: "Galeries Lafayette souvenir floor", note: "Better-quality magnets/Eiffel items, fixed prices, + free rooftop view → Fri", q: "Galeries Lafayette Haussmann, Paris" },
+  { name: "Monoprix", note: "Cheapest edible gifts: biscuits, salted-butter caramels, Eiffel tote bags (~€3–5)", q: "Monoprix, Paris" },
+  { name: "Rue de Rivoli / Saint-Michel shops", note: "Bulk keychains & mini towers – compare prices; avoid street sellers at the tower", q: "" },
+];
+const SOUVENIR_PRICES = [
+  ["Keychain", "€1–3 (bulk 5 for €5)"],
+  ["Magnet", "€2–5"],
+  ["Mini Eiffel 5–10 cm", "€2–6"],
+  ["Snow globe", "€5–10"],
+  ["Eiffel medal (coin)", "€3.50"],
+  ["T-shirt (tourist shop)", "€10–15"],
+  ["Box of macarons (6)", "€12–18"],
 ];
