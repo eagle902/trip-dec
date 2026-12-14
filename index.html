@@ -24,6 +24,7 @@
     <a href="#today" data-tab="today"><span>☀️</span>Today</a>
     <a href="#plan" data-tab="plan"><span>🗓️</span>Plan</a>
     <a href="#docs" data-tab="docs"><span>🎫</span>Docs</a>
+    <a href="#spend" data-tab="spend"><span>💶</span>Spend</a>
     <a href="#weather" data-tab="weather"><span>🌤️</span>Weather</a>
     <a href="#more" data-tab="more"><span>🧭</span>More</a>
   </nav>
@@ -56,6 +57,38 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="expdlg">
+    <form method="dialog" id="exp-form" class="sheet">
+      <h2 id="exp-title">Add expense</h2>
+      <div class="exp-amt">
+        <input type="text" id="exp-amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required aria-label="Amount">
+        <select id="exp-cur" aria-label="Currency"></select>
+      </div>
+      <div class="muted small" id="exp-conv">&nbsp;</div>
+      <label>Category
+        <select id="exp-cat"></select>
+      </label>
+      <label>What for (optional)
+        <input type="text" id="exp-note" placeholder="e.g. Crêpes at Trocadéro" autocomplete="off">
+      </label>
+      <div class="exp-two">
+        <label>Date
+          <input type="date" id="exp-date" required>
+        </label>
+        <label>Paid with
+          <select id="exp-pay"><option value="card">💳 Card</option><option value="cash">💶 Cash</option></select>
+        </label>
+      </div>
+      <div class="row end">
+        <button class="btn danger small" value="delete" id="exp-del" formnovalidate hidden style="margin-right:auto">Delete</button>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn" value="ok">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="exp-import" accept=".csv,text/csv,text/plain" hidden>
 
   <script src="data.js"></script>
   <script src="app.js"></script>

@@ -807,8 +807,226 @@ async function renderMore() {
   };
 }
 
+/* ---------- Expenses (kept only on this phone, localStorage "expenses") ---------- */
+const EXP_CATS = [
+  { id: "flight", icon: "✈️", label: "Flights" },
+  { id: "visa", icon: "🛂", label: "Visa" },
+  { id: "stay", icon: "🏠", label: "Accommodation" },
+  { id: "tickets", icon: "🎟️", label: "Tickets & tours" },
+  { id: "transport", icon: "🚕", label: "Transport" },
+  { id: "food", icon: "🍽️", label: "Food & cafés" },
+  { id: "groceries", icon: "🛒", label: "Groceries" },
+  { id: "shopping", icon: "🎁", label: "Shopping & gifts" },
+  { id: "pharmacy", icon: "💊", label: "Pharmacy & skincare" },
+  { id: "phone", icon: "📱", label: "eSIM & phone" },
+  { id: "insurance", icon: "🛡️", label: "Insurance" },
+  { id: "other", icon: "📦", label: "Other" },
+];
+const expCat = (id) => EXP_CATS.find((c) => c.id === id) || EXP_CATS[EXP_CATS.length - 1];
+const EXP = {
+  all() { return store.get("expenses", []); },
+  save(list) { store.set("expenses", list); },
+};
+const parseAmt = (s) => { const n = parseFloat(String(s).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : NaN; };
+const money = (v, cur = "EUR", whole = false) => {
+  const digits = whole || cur === "TRY" || cur === "MAD" ? 0 : 2;
+  return new Intl.NumberFormat("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v) + " " + (cur === "EUR" ? "€" : cur);
+};
+let EXP_EDIT = null;
+
+async function renderSpend() {
+  const fx = await getRates();
+  const sar = fx.rates.SAR || FALLBACK_RATES.SAR;
+  const list = EXP.all().sort((x, y) => (y.date + (y.t || 0)).localeCompare(x.date + (x.t || 0)) || (y.t || 0) - (x.t || 0));
+  const sum = (arr) => arr.reduce((s, e) => s + e.eur, 0);
+  const total = sum(list);
+  const before = sum(list.filter((e) => e.date < TRIP.start));
+  const during = total - before;
+  const cash = sum(list.filter((e) => e.pay === "cash"));
+
+  const byCat = EXP_CATS.map((c) => ({ c, v: sum(list.filter((e) => e.cat === c.id)) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const max = byCat[0]?.v || 1;
+
+  const groups = new Map();
+  list.forEach((e) => {
+    const k = e.date < TRIP.start ? "before" : e.date;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  });
+  const keys = [...groups.keys()].sort((x, y) => (x === "before" ? 1 : y === "before" ? -1 : y.localeCompare(x)));
+
+  const row = (e) => {
+    const c = expCat(e.cat);
+    return `<div class="exp-row" data-exp="${e.id}">
+      <div class="exp-ico">${c.icon}</div>
+      <div class="exp-mid"><b>${esc(e.note || c.label)}</b><span class="muted small">${esc(c.label)} · ${e.pay === "cash" ? "💶 cash" : "💳 card"}${groups.has("before") && e.date < TRIP.start ? " · " + dayLabel(e.date) : ""}</span></div>
+      <div class="exp-amt-r"><b>${money(e.amount, e.cur)}</b>${e.cur !== "EUR" ? `<span class="muted small">≈ ${money(e.eur)}</span>` : ""}</div>
+    </div>`;
+  };
+
+  view.innerHTML = `
+    <div class="spread"><h1 style="margin:4px 0 12px">Expenses</h1>
+      <button class="btn small gold" data-exp-add>＋ Add</button></div>
+    <div class="card">
+      <div class="muted small">Total so far</div>
+      <div class="exp-total">${money(total, "EUR", true)}</div>
+      <div class="muted">≈ ${money(total * sar, "SAR", true)}</div>
+      <div class="exp-sub">
+        <div><span class="muted small">Before trip</span><b>${money(before)}</b></div>
+        <div><span class="muted small">In Paris</span><b>${money(during)}</b></div>
+        <div><span class="muted small">Cash</span><b>${money(cash)}</b></div>
+      </div>
+      <div class="muted small" style="margin-top:8px">${fx.fallback ? "Approx. rates (offline)" : "Rate"}: 1 € = ${sar.toFixed(2)} SAR · other currencies converted to € when entered</div>
+    </div>
+    ${list.length ? "" : `<div class="card small"><b>Nothing yet.</b> Tap <b>＋</b> to add the visa, flights, apartment and tickets you've already paid, then add things day by day in Paris. Everything stays on this phone only.</div>`}
+    ${byCat.length ? `<h2>By category</h2><div class="card small">${byCat.map(({ c, v }) => `<div class="exp-cat"><div class="spread"><span>${c.icon} ${esc(c.label)}</span><b>${money(v)}</b></div><div class="exp-bar" style="width:${Math.max(3, (v / max) * 100)}%"></div></div>`).join("")}</div>` : ""}
+    ${keys.map((k) => {
+      const items = groups.get(k);
+      const title = k === "before" ? "Before the trip" : dayLabel(k, { weekday: "long", day: "numeric", month: "short" });
+      return `<h2 class="exp-day"><span style="display:flex;justify-content:space-between"><span>${title}</span><span class="muted" style="font-size:15px">${money(sum(items))}</span></span></h2>
+        <div class="card" style="padding:6px 16px">${items.map(row).join("")}</div>`;
+    }).join("")}
+    <h2>Backup & share</h2>
+    <div class="card small">
+      <p style="margin-top:0">Expenses are saved on this phone only. Export now and then as a backup, or send the file to your wife – she can import it on her phone (duplicates are skipped).</p>
+      <div class="row"><button class="btn small" data-exp-export>📤 Export CSV</button><button class="btn small ghost" data-exp-importbtn>📥 Import CSV</button></div>
+    </div>
+    <div style="height:72px"></div>
+    <button class="fab" data-exp-add aria-label="Add expense">＋</button>`;
+}
+
+function openExpense(id) {
+  const dlg = $("#expdlg");
+  const e = id ? EXP.all().find((x) => x.id === id) : null;
+  EXP_EDIT = e;
+  $("#exp-title").textContent = e ? "Edit expense" : "Add expense";
+  $("#exp-cur").innerHTML = CURRENCIES.map((c) => `<option value="${c.code}">${c.flag} ${c.code}</option>`).join("");
+  $("#exp-cat").innerHTML = EXP_CATS.map((c) => `<option value="${c.id}">${c.icon} ${esc(c.label)}</option>`).join("");
+  const last = store.get("exp-last", { cur: "EUR", cat: "food", pay: "card" });
+  $("#exp-amount").value = e ? String(e.amount) : "";
+  $("#exp-cur").value = e ? e.cur : last.cur;
+  $("#exp-cat").value = e ? e.cat : last.cat;
+  $("#exp-pay").value = e ? e.pay : last.pay;
+  $("#exp-note").value = e ? e.note || "" : "";
+  $("#exp-date").value = e ? e.date : parisParts().date;
+  $("#exp-del").hidden = !e;
+  updateExpConv();
+  dlg.showModal();
+  if (!e) setTimeout(() => $("#exp-amount").focus(), 50);
+}
+function updateExpConv() {
+  const cur = $("#exp-cur").value, n = parseAmt($("#exp-amount").value);
+  if (!isFinite(n) || n <= 0) { $("#exp-conv").innerHTML = "&nbsp;"; return; }
+  const r = (store.get("fx", null) || { rates: FALLBACK_RATES }).rates;
+  const eur = n / (r[cur] || 1);
+  $("#exp-conv").textContent = cur === "EUR" ? `≈ ${money(eur * r.SAR, "SAR")}` : `≈ ${money(eur)} · ${money(eur * r.SAR, "SAR")}`;
+}
+$("#exp-amount").addEventListener("input", updateExpConv);
+$("#exp-cur").addEventListener("change", updateExpConv);
+$("#expdlg").addEventListener("close", async () => {
+  const dlg = $("#expdlg"), v = dlg.returnValue;
+  const list = EXP.all();
+  if (v === "delete" && EXP_EDIT) {
+    if (!confirm("Delete this expense?")) return;
+    EXP.save(list.filter((x) => x.id !== EXP_EDIT.id)); toast("Deleted"); return renderSpend();
+  }
+  if (v !== "ok") return;
+  const amount = parseAmt($("#exp-amount").value);
+  if (!isFinite(amount) || amount <= 0) return toast("Enter an amount");
+  const cur = $("#exp-cur").value, cat = $("#exp-cat").value, pay = $("#exp-pay").value;
+  const date = $("#exp-date").value || parisParts().date;
+  const note = $("#exp-note").value.trim();
+  let rate = 1;
+  if (cur !== "EUR") {
+    const same = EXP_EDIT && EXP_EDIT.cur === cur && EXP_EDIT.rate;
+    rate = same ? EXP_EDIT.rate : (await getRates()).rates[cur] || FALLBACK_RATES[cur] || 1;
+  }
+  const rec = { id: EXP_EDIT ? EXP_EDIT.id : "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    t: EXP_EDIT ? EXP_EDIT.t : Date.now(), date, amount, cur, rate, eur: Math.round((amount / rate) * 100) / 100, cat, note, pay };
+  EXP.save(EXP_EDIT ? list.map((x) => (x.id === rec.id ? rec : x)) : [...list, rec]);
+  store.set("exp-last", { cur, cat, pay });
+  toast(EXP_EDIT ? "Updated" : `Added ${money(amount, cur)}`);
+  renderSpend();
+});
+$("#exp-form").addEventListener("submit", (e) => {
+  if (e.submitter?.value === "ok" && !(parseAmt($("#exp-amount").value) > 0)) { e.preventDefault(); toast("Enter an amount"); }
+});
+
+const csvCell = (v) => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+function expToCSV(list) {
+  const head = ["date", "category", "note", "amount", "currency", "eur", "payment", "rate", "id"];
+  const rows = list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.t || 0) - (b.t || 0))
+    .map((e) => [e.date, expCat(e.cat).label, e.note, e.amount, e.cur, e.eur.toFixed(2), e.pay, e.rate, e.id].map(csvCell).join(","));
+  return "﻿" + [head.join(","), ...rows].join("\r\n");
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  text = text.replace(/^﻿/, "");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+async function exportExpenses() {
+  const list = EXP.all();
+  if (!list.length) return toast("Nothing to export yet");
+  const name = `paris-expenses-${parisParts().date}.csv`;
+  const file = new File([expToCSV(list)], name, { type: "text/csv" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "Paris expenses" }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast("Saved to Downloads");
+}
+$("#exp-import").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  const rows = parseCSV(await f.text());
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
+  const col = (n) => head.indexOf(n);
+  if (col("date") < 0 || col("amount") < 0) return toast("Not an expenses CSV");
+  const list = EXP.all();
+  const key = (e) => e.id || `${e.date}|${e.amount}|${e.cur}|${e.note}`;
+  const seen = new Set(list.flatMap((e) => [e.id, `${e.date}|${e.amount}|${e.cur}|${e.note}`]));
+  let added = 0, skipped = 0;
+  rows.forEach((r, i) => {
+    const g = (n) => (col(n) >= 0 ? (r[col(n)] || "").trim() : "");
+    const amount = parseAmt(g("amount")); if (!(amount > 0)) return;
+    const cur = (g("currency") || "EUR").toUpperCase();
+    const catLabel = g("category").toLowerCase();
+    const cat = (EXP_CATS.find((c) => c.label.toLowerCase() === catLabel || c.id === catLabel) || expCat("other")).id;
+    const eurIn = parseAmt(g("eur"));
+    const rate = parseAmt(g("rate")) || (cur === "EUR" ? 1 : FALLBACK_RATES[cur] || 1);
+    const e = { id: g("id") || "i" + Date.now().toString(36) + i, t: Date.now() + i, date: g("date"), amount, cur, rate,
+      eur: isFinite(eurIn) ? eurIn : Math.round((amount / rate) * 100) / 100, cat, note: g("note"), pay: g("payment") === "cash" ? "cash" : "card" };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return;
+    if (seen.has(e.id) || seen.has(`${e.date}|${e.amount}|${e.cur}|${e.note}`)) { skipped++; return; }
+    seen.add(key(e)); list.push(e); added++;
+  });
+  EXP.save(list);
+  toast(`Imported ${added}${skipped ? ` · ${skipped} already there` : ""}`);
+  if (location.hash === "#spend") renderSpend();
+});
+document.addEventListener("click", (e) => {
+  if (location.hash !== "#spend") return;
+  if (e.target.closest("[data-exp-add]")) return openExpense(null);
+  const r = e.target.closest("[data-exp]"); if (r) return openExpense(r.dataset.exp);
+  if (e.target.closest("[data-exp-export]")) return exportExpenses();
+  if (e.target.closest("[data-exp-importbtn]")) return $("#exp-import").click();
+});
+
 /* ---------- Router & global events ---------- */
-const ROUTES = { today: renderToday, plan: renderPlan, docs: renderDocs, weather: () => renderWeather(false), more: renderMore };
+const ROUTES = { today: renderToday, plan: renderPlan, docs: renderDocs, spend: renderSpend, weather: () => renderWeather(false), more: renderMore };
 async function route() {
   const tab = (location.hash || "#today").slice(1);
   const fn = ROUTES[tab] || renderToday;

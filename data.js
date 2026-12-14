@@ -314,6 +314,8 @@ const TOY_TIPS = [
 // Souvenirs – typical prices so you don't overpay
 const SOUVENIRS = [
   { name: "Monnaie de Paris medal machine", note: "Gold-coloured Eiffel Tower coin, €3.50 – machines ON the tower (each floor/summit has its own design) → Wed. Bring coins/card", q: "" },
+  { name: "Eiffel Tower official shops", note: "On the 1st floor, 2nd floor & summit – good-quality official souvenirs (models, snow globes, coins) · pricier but genuine → Wed", q: "" },
+  { name: "Montmartre – rue de Steinkerque & Place du Tertre", note: "Street of souvenir shops below Sacré-Cœur: cheapest magnets, keychains, mini towers, T-shirts · compare a few shops · Au Singe qui lit (Place du Tertre) for nicer illustrated gifts → Fri", q: "Rue de Steinkerque, 75018 Paris" },
   { name: "Paris La Boutique – Hôtel de Ville", note: "City of Paris official shop: nicer made-in-Paris gifts · 29 rue de Rivoli, 10 min from Notre-Dame → Sat", q: "Paris Rendez-Vous, 29 Rue de Rivoli, 75004 Paris" },
   { name: "Galeries Lafayette souvenir floor", note: "Better-quality magnets/Eiffel items, fixed prices, + free rooftop view → Fri", q: "Galeries Lafayette Haussmann, Paris" },
   { name: "Monoprix", note: "Cheapest edible gifts: biscuits, salted-butter caramels, Eiffel tote bags (~€3–5)", q: "Monoprix, Paris" },
