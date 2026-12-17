@@ -1,6 +1,6 @@
 // Paris trip – offline service worker.
 // Bump VERSION whenever any file changes so phones pick up the new copy.
-const VERSION = "paris-v22";
+const VERSION = "paris-v23";
 const SHELL = [
   "./",
   "./index.html",
